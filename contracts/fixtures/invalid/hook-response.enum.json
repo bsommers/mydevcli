@@ -1,0 +1,31 @@
+{
+  "expect": "decision",
+  "document": {
+    "api_version": "v1",
+    "request_id": "r-1",
+    "decision": "maybe",
+    "mode": "enforce",
+    "findings": [
+      {
+        "rule_id": "sec/no-raw-sql",
+        "severity": "high",
+        "message": "Query built by concatenation",
+        "path": "src/db.ts",
+        "line": 2
+      }
+    ],
+    "patch": {
+      "unified_diff": "--- a/src/db.ts\n+++ b/src/db.ts\n",
+      "base_sha256": "abababababababababababababababababababababababababababababababab"
+    },
+    "remediation_pattern": "db/parameterized-query",
+    "escalation": {
+      "mediation_id": "m-1",
+      "payload_sha256": "abababababababababababababababababababababababababababababababab"
+    },
+    "degraded": [
+      "mediator: not configured"
+    ],
+    "config_revision": "rev-0"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "pattern_id": "payments/create-refund-handler",
+  "target_dir": "src/refunds",
+  "params": {
+    "name": "refund"
+  },
+  "dry_run": true
+}

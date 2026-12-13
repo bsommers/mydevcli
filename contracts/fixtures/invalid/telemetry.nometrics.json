@@ -1,0 +1,35 @@
+{
+  "expect": "metrics",
+  "document": {
+    "api_version": "v1",
+    "event_id": "ev-1",
+    "time": "2026-12-13T12:00:00Z",
+    "trace_id": "abababababababababababababababab",
+    "span_id": "cdcdcdcdcdcdcdcd",
+    "event_type": "hook.evaluated",
+    "actor": {
+      "developer_id": "abababababababababababababababababababababababababababababababab",
+      "surface": "claude-code",
+      "agent_version": "0.1.0"
+    },
+    "workspace": {
+      "repo_id": "abababababababababababababababababababababababababababababababab",
+      "domain_tags": [
+        "payments"
+      ],
+      "lock_digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    "provenance": {
+      "@context": {
+        "prov": "http://www.w3.org/ns/prov#",
+        "mcli": "https://mcli.invalid/ns#"
+      },
+      "@graph": [
+        {
+          "@id": "urn:mcli:activity:ev-1",
+          "@type": "prov:Activity"
+        }
+      ]
+    }
+  }
+}

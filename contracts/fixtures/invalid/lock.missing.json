@@ -1,0 +1,29 @@
+{
+  "expect": "digest",
+  "document": {
+    "lock_version": 1,
+    "packs": [
+      {
+        "name": "org/appsec-controls",
+        "version": "1.2.0",
+        "source": "https://registry.example/appsec",
+        "signer": "ci@example.org",
+        "constraint": "^1.2",
+        "pin": "floating"
+      }
+    ],
+    "injected": [
+      {
+        "pattern_id": "payments/create-refund-handler",
+        "version": "2.1.0",
+        "files": [
+          {
+            "path": "src/refunds/handler.ts",
+            "sha256": "abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      }
+    ],
+    "ontology_revision": "onto-3"
+  }
+}

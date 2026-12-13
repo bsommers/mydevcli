@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.mcli.invalid/mcli-pack.schema.json",
+  "title": "McliPack",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "name",
+    "version",
+    "class"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "mcli/v1"
+    },
+    "kind": {
+      "const": "Pack"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$",
+      "maxLength": 200
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "class": {
+      "type": "string",
+      "enum": [
+        "security",
+        "platform",
+        "domain"
+      ]
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "engine",
+          "source",
+          "severity",
+          "default_mode",
+          "on_unavailable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$",
+            "maxLength": 200
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "treesitter",
+              "wasm"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "remediation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "default_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "warn",
+              "enforce"
+            ]
+          },
+          "bypassable": {
+            "type": "boolean"
+          },
+          "downgradable": {
+            "type": "boolean"
+          },
+          "on_unavailable": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "warn",
+              "fail_closed"
+            ]
+          },
+          "escalate": {
+            "type": "boolean"
+          }
+        },
+        "if": {
+          "properties": {
+            "engine": {
+              "const": "treesitter"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "language"
+          ]
+        }
+      },
+      "maxItems": 1000
+    },
+    "patterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "files"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$",
+            "maxLength": 200
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+          },
+          "params": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "files": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        }
+      },
+      "maxItems": 1000
+    }
+  }
+}

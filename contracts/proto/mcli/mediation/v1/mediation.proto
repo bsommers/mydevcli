@@ -1,0 +1,41 @@
+// IF-04: agent <-> mediator. Carries no source code, paths or raw identities.
+syntax = "proto3";
+package mcli.mediation.v1;
+
+service Mediator {
+  rpc Mediate(MediationRequest) returns (MediationResponse);
+}
+
+message MediationRequest {
+  string request_id = 1;
+  string trace_id = 2;
+  string repo_id = 3;
+  string developer_id = 4;
+  string actor_agent = 5;
+  repeated string domains = 6;
+  repeated string active_patterns = 7;
+  string mcli_lock_digest = 8;
+  ContextSummary context = 9;
+  string prov_activity_id = 10;
+}
+
+message ContextSummary {
+  string language = 1;
+  repeated string touched_ast_nodes = 2;
+  repeated string data_flows = 3;
+}
+
+message MediationResponse {
+  // Unspecified and unknown values mean deny.
+  enum Decision {
+    DECISION_UNSPECIFIED = 0;
+    DECISION_ALLOW = 1;
+    DECISION_PATCH = 2;
+    DECISION_DENY = 3;
+  }
+  Decision decision = 1;
+  string reason = 2;
+  bytes patch_payload = 3;
+  string remediation_pattern_id = 4;
+  string attestation_id = 5;
+}

@@ -1,0 +1,17 @@
+[package]
+name = "mcli-conformance"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[test]]
+name = "conformance"
+path = "../../tests/system/conformance.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+mcli-contracts = { path = "../mcli-contracts" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

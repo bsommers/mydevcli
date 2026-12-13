@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.mcli.invalid/capability-manifest.json",
+  "title": "McliCapabilityManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "kind",
+    "lifecycle_status",
+    "transport",
+    "tier3_domains",
+    "fallback"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9+.-]*://[^\\s]+$",
+      "maxLength": 2048
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "pattern_pack",
+        "security_control",
+        "mcp_server",
+        "ingestor_differ",
+        "ea_authority",
+        "mediator",
+        "exporter",
+        "projector"
+      ]
+    },
+    "lifecycle_status": {
+      "type": "string",
+      "enum": [
+        "candidate",
+        "shadow",
+        "trial",
+        "active",
+        "deprecated",
+        "disabled",
+        "rejected"
+      ]
+    },
+    "ea_alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "adr_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "radar_ring": {
+          "type": "string",
+          "enum": [
+            "adopt",
+            "trial",
+            "assess",
+            "hold",
+            "reject"
+          ]
+        },
+        "superseded_by": {
+          "type": "string"
+        }
+      }
+    },
+    "tier3_domains": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+      }
+    },
+    "tier4_schemas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "endpoint"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "mcp_stdio",
+            "mcp_http",
+            "wasm_sandbox",
+            "unix_socket",
+            "grpc"
+          ]
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "on_unavailable",
+        "on_rejected"
+      ],
+      "properties": {
+        "on_unavailable": {
+          "type": "string",
+          "enum": [
+            "skip",
+            "warn",
+            "use_cached",
+            "fail_closed"
+          ]
+        },
+        "on_rejected": {
+          "type": "string",
+          "enum": [
+            "unmount_silent",
+            "warn_with_alternative",
+            "block"
+          ]
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "owner_team": {
+          "type": "string"
+        },
+        "source_repo": {
+          "type": "string"
+        },
+        "prov_entity_uri": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9+.-]*://[^\\s]+$",
+          "maxLength": 2048
+        }
+      }
+    }
+  }
+}

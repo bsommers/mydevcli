@@ -1,0 +1,26 @@
+[package]
+name = "mcli-mocks"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mcli-mock"
+path = "src/main.rs"
+
+[[test]]
+name = "mocks"
+path = "../../tests/integration/mocks.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["http2"] }
+clap = { version = "4", features = ["derive"] }
+mcli-contracts = { path = "../mcli-contracts" }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros"] }
+tonic = "0.14"
+
+[dev-dependencies]
+mcli-core = { path = "../mcli-core" }
+ureq = "3"

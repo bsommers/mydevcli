@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.mcli.invalid/telemetry-envelope.json",
+  "title": "McliTelemetryEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "api_version",
+    "event_id",
+    "time",
+    "trace_id",
+    "span_id",
+    "event_type",
+    "actor",
+    "workspace",
+    "provenance"
+  ],
+  "properties": {
+    "api_version": {
+      "const": "v1"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9:]+)$"
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "span_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "hook.evaluated",
+        "hook.bypassed",
+        "pattern.injected",
+        "escalation.triggered",
+        "sync.completed",
+        "config.applied",
+        "config.rejected",
+        "capability.changed"
+      ]
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "developer_id",
+        "surface",
+        "agent_version"
+      ],
+      "properties": {
+        "developer_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "surface": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+        },
+        "agent_version": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z.+_-]{1,64}$"
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo_id",
+        "domain_tags",
+        "lock_digest"
+      ],
+      "properties": {
+        "repo_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "domain_tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+          }
+        },
+        "lock_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latency_ms",
+        "mode",
+        "decision"
+      ],
+      "properties": {
+        "latency_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "shadow",
+            "warn",
+            "enforce"
+          ]
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "patch",
+            "deny",
+            "escalate"
+          ]
+        },
+        "rule_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$",
+          "maxLength": 200
+        },
+        "pattern_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$",
+          "maxLength": 200
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "@graph"
+      ],
+      "properties": {
+        "@context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "prov"
+          ],
+          "properties": {
+            "prov": {
+              "const": "http://www.w3.org/ns/prov#"
+            },
+            "mcli": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9+.-]*://[^\\s]+$",
+              "maxLength": 2048
+            }
+          }
+        },
+        "@graph": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "@id",
+              "@type"
+            ],
+            "properties": {
+              "@id": {
+                "type": "string"
+              },
+              "@type": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "event_type": {
+        "enum": [
+          "hook.evaluated",
+          "hook.bypassed"
+        ]
+      }
+    },
+    "required": [
+      "event_type"
+    ]
+  },
+  "then": {
+    "required": [
+      "metrics"
+    ]
+  },
+  "else": {
+    "properties": {
+      "metrics": false
+    }
+  }
+}

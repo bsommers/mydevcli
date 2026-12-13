@@ -1,0 +1,17 @@
+{
+  "id": "capability://packs/golden-appsec",
+  "version": "1.0.0",
+  "kind": "security_control",
+  "lifecycle_status": "active",
+  "tier3_domains": [
+    "payments"
+  ],
+  "transport": {
+    "protocol": "wasm_sandbox",
+    "endpoint": "pack://golden/appsec"
+  },
+  "fallback": {
+    "on_unavailable": "use_cached",
+    "on_rejected": "warn_with_alternative"
+  }
+}

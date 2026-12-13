@@ -1,0 +1,19 @@
+apiVersion: mcli/v1
+kind: Pack
+name: golden/appsec
+version: 1.0.0
+class: security
+domains: [payments]
+rules:
+  - id: sec/no-raw-sql
+    engine: treesitter
+    language: typescript
+    source: rules/no-raw-sql.scm
+    remediation: fixes/parameterize.yaml
+    severity: high
+    default_mode: enforce
+    bypassable: false
+    downgradable: false
+    on_unavailable: fail_closed
+patterns:
+  - { id: db/find-by-id, version: 1.0.0, params: patterns/find-user/params.json, files: patterns/find-user/template }

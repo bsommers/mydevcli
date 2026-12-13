@@ -1,0 +1,137 @@
+//! 02-TC-09
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn golden() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/fixtures/golden")
+}
+
+fn run(args: &[&str]) -> (Option<i32>, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_mcli-conformance"))
+        .args(args)
+        .output()
+        .unwrap();
+    (out.status.code(), String::from_utf8(out.stdout).unwrap())
+}
+
+fn check(command: &str, path: &Path) -> (Option<i32>, String) {
+    run(&[command, path.to_str().unwrap()])
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// A copy of the golden pack with one change, and the findings expected from it.
+fn broken(change: impl Fn(&Path), expect: &[&str]) {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("pack");
+    copy(&golden().join("pack"), &pack);
+    change(&pack);
+    let (code, out) = check("validate-pack", &pack);
+    assert_eq!(code, Some(1), "{out}");
+    for e in expect {
+        assert!(out.contains(e), "{e}: {out}");
+    }
+}
+
+fn edit(pack: &Path, from: &str, to: &str) {
+    let manifest = pack.join("mcli-pack.yaml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    assert!(text.contains(from), "{from}");
+    std::fs::write(manifest, text.replace(from, to)).unwrap();
+}
+
+#[test]
+fn golden_path_passes() {
+    for (command, path) in [
+        ("validate-pack", "pack"),
+        ("validate-plugin", "manifest.json"),
+        ("validate-telemetry", "telemetry.json"),
+    ] {
+        let (code, out) = check(command, &golden().join(path));
+        assert_eq!(code, Some(0), "{command}: {out}");
+    }
+}
+
+#[test]
+fn each_broken_pack_fails_with_a_finding_per_fault() {
+    broken(
+        |p| std::fs::remove_file(p.join("rules/no-raw-sql.scm")).unwrap(),
+        &["/rules/0/source"],
+    );
+    broken(|p| edit(p, "class: security", "class: urgent"), &["/class"]);
+    // One schema fault and one path fault in the same manifest: both reported.
+    broken(
+        |p| {
+            edit(p, "class: security", "class: urgent");
+            edit(p, "fixes/parameterize.yaml", "../escape.yaml");
+        },
+        &["/class", "/rules/0/remediation"],
+    );
+    broken(
+        |p| std::fs::remove_dir_all(p.join("patterns")).unwrap(),
+        &["/patterns/0/params", "/patterns/0/files"],
+    );
+    broken(
+        |p| std::fs::remove_file(p.join("mcli-pack.yaml")).unwrap(),
+        &["mcli-pack.yaml"],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_leaving_the_pack_is_a_finding() {
+    broken(
+        |p| {
+            let rule = p.join("rules/no-raw-sql.scm");
+            std::fs::remove_file(&rule).unwrap();
+            std::os::unix::fs::symlink("/etc/hostname", rule).unwrap();
+        },
+        &["/rules/0/source"],
+    );
+}
+
+#[test]
+fn broken_manifest_and_telemetry_fail() {
+    let dir = tempfile::tempdir().unwrap();
+    for (command, file, from, to, expect) in [
+        (
+            "validate-plugin",
+            "manifest.json",
+            "security_control",
+            "toaster",
+            "/kind",
+        ),
+        (
+            "validate-telemetry",
+            "telemetry.json",
+            "claude-code\"",
+            "/home/a\"",
+            "/actor/surface",
+        ),
+    ] {
+        let text = std::fs::read_to_string(golden().join(file)).unwrap();
+        let path = dir.path().join(file);
+        std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+        let (code, out) = check(command, &path);
+        assert_eq!(code, Some(1), "{out}");
+        assert!(out.contains(expect), "{out}");
+    }
+}
+
+#[test]
+fn unreadable_input_and_usage_errors_exit_2() {
+    assert_eq!(run(&["validate-plugin", "/nonexistent"]).0, Some(2));
+    assert_eq!(run(&["validate-nothing"]).0, Some(2));
+}

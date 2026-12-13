@@ -1,0 +1,39 @@
+// IF-11: management node -> agent, incremental discovery with ACK/NACK.
+syntax = "proto3";
+package mcli.fds.v1;
+
+import "google/protobuf/any.proto";
+import "google/rpc/status.proto";
+
+service DiscoveryService {
+  rpc StreamAggregatedResources(stream DeltaDiscoveryRequest) returns (stream DeltaDiscoveryResponse);
+}
+
+message DeltaDiscoveryRequest {
+  string node_id = 1;
+  string daemon_version = 2;
+  // Used by management nodes to choose a snapshot, e.g. {"domain": "payments"}.
+  map<string, string> node_metadata = 3;
+  string type_url = 4;
+  // Resource name to the version loaded on the workstation.
+  map<string, string> initial_resource_versions = 5;
+  // Nonce of the response being acknowledged.
+  string response_nonce = 6;
+  // Set only on NACK.
+  google.rpc.Status error_detail = 7;
+}
+
+message DeltaDiscoveryResponse {
+  string system_version_info = 1;
+  string type_url = 2;
+  string nonce = 3;
+  repeated Resource resources = 4;
+  repeated string removed_resources = 5;
+}
+
+message Resource {
+  string name = 1;
+  string version = 2;
+  google.protobuf.Any resource = 3;
+  bytes signature = 4;
+}

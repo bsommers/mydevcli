@@ -1,0 +1,17 @@
+{
+  "api_version": "v1",
+  "request_id": "golden-1",
+  "trace_id": "0123456789abcdef0123456789abcdef",
+  "trigger": "PreToolUse",
+  "workspace_root": "/work/shop",
+  "actor": {
+    "surface": "claude-code",
+    "surface_version": "2.0",
+    "session_id": null
+  },
+  "payload": {
+    "kind": "file_write",
+    "path": "src/users.ts",
+    "content": "export async function findUser(db: Db, id: string) {\n  return db.query(\"SELECT * FROM users WHERE id = '\" + id + \"'\");\n}\n"
+  }
+}

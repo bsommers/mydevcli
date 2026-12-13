@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "required": [
+    "table"
+  ],
+  "properties": {
+    "table": {
+      "type": "string"
+    }
+  }
+}

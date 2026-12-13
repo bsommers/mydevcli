@@ -1,0 +1,17 @@
+{
+  "api_version": "v1",
+  "request_id": "5f0c6c1e-6f55-4c8e-9a43-3b7f0f4a1d11",
+  "trace_id": "abababababababababababababababab",
+  "trigger": "PreToolUse",
+  "workspace_root": "/work/shop",
+  "actor": {
+    "surface": "claude-code",
+    "surface_version": "2.0",
+    "session_id": "s-1"
+  },
+  "payload": {
+    "kind": "file_write",
+    "path": "src/db.ts",
+    "content": "const x = 1;\n"
+  }
+}

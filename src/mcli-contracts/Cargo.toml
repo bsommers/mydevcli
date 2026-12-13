@@ -1,0 +1,42 @@
+[package]
+name = "mcli-contracts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+jsonschema = { version = "0", default-features = false }
+mcli-core = { version = "0.1.0", path = "../mcli-core" }
+prost = "0.14.6"
+prost-types = "0.14.6"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_norway = "0.9.42"
+tonic = "0.14.10"
+tonic-prost = "0.14.10"
+tracing = "0.1"
+
+[build-dependencies]
+protox = "0.10.0"
+tonic-prost-build = "0.14.10"
+
+[dev-dependencies]
+prost-types = "0.14"
+protox = "0.10.0"
+tempfile = "3"
+
+[[test]]
+name = "pack_paths"
+path = "../../tests/security/pack_paths.rs"
+
+[[test]]
+name = "telemetry_scrub"
+path = "../../tests/security/telemetry_scrub.rs"
+
+[[test]]
+name = "contract_limits"
+path = "../../tests/torture/contract_limits.rs"
+
+[[test]]
+name = "proto_compat"
+path = "../../tests/integration/proto_compat.rs"

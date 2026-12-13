@@ -1,0 +1,9 @@
+{
+  "expect": "message",
+  "document": {
+    "error": {
+      "code": "invalid",
+      "hint": "send payload.kind"
+    }
+  }
+}

@@ -131,6 +131,19 @@ Schemas are the source; a test fails if Rust types and schemas drift.
 
 Verify after each: `scripts/verify.sh --tier lint,unit,integration,security`.
 
+## As built (2026-12-13)
+- Tasks 1-5 done; TC-01..09 pass on Linux (`scripts/verify.sh`, 12/12).
+- `contracts/openapi/*.yaml` hold JSON below a comment line, so the Rust loader reads them as is.
+- IF-06 `plumbing`, `lineage` and `config` endpoints have no response schema yet; the plan that
+  serves each adds it. IF-07 is MCP itself. IF-08 and IF-10 stay with plans 11 and 17.
+- Protos compile with `protox` (no `protoc`). TC-07 uses our own `breaking_changes`, not `buf`;
+  with no git tag yet it compares nothing against history.
+- Mocks: the registry blob is the golden pack manifest and the index is unsigned; plan 07 fixes
+  the bundle and signature formats.
+- YAML gets a depth pre-scan: the parser alone took 20 s to refuse deep nesting.
+- `deny.toml` also allows MIT-0, Zlib and BSD-3-Clause.
+- **Open:** macOS and the CI workflow are unverified (no remote).
+
 ## Threats
 | Risk | Mitigation |
 |---|---|

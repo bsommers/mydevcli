@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["src/mcli-cli", "src/mcli-core"]
+members = ["src/mcli-cli", "src/mcli-conformance", "src/mcli-contracts", "src/mcli-core", "src/mcli-mocks"]
 
 [workspace.package]
 version = "0.1.0"

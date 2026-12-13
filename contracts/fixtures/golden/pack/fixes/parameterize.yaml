@@ -1,0 +1,4 @@
+# Read by the patch engine (plan 06): move concatenated values into parameters.
+rule: sec/no-raw-sql
+action: parameterize_concatenation
+placeholder: "$n"

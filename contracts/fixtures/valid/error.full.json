@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "invalid",
+    "message": "missing payload",
+    "hint": "send payload.kind"
+  }
+}

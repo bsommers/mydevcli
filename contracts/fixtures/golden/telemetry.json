@@ -1,0 +1,71 @@
+{
+  "api_version": "v1",
+  "event_id": "golden-1",
+  "time": "2026-12-13T12:00:00Z",
+  "trace_id": "0123456789abcdef0123456789abcdef",
+  "span_id": "0123456789abcdef",
+  "event_type": "hook.evaluated",
+  "actor": {
+    "developer_id": "892d2771c3d94d7231af5c33ef5c7ba7343e18f3b76273f278a253b057e07a3a",
+    "surface": "claude-code",
+    "agent_version": "0.1.0"
+  },
+  "workspace": {
+    "repo_id": "5ad905f6633a54715dcd5bb82fbbd1fd49a13730e81be5b0749eace25dc9c7f7",
+    "domain_tags": [
+      "payments"
+    ],
+    "lock_digest": "sha256:635ccdb6e0d5dc5c16a3972c3938859df30d14dfb7949039f918b2e836f0c32a"
+  },
+  "metrics": {
+    "latency_ms": 4,
+    "mode": "enforce",
+    "decision": "patch",
+    "rule_id": "sec/no-raw-sql"
+  },
+  "provenance": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "mcli": "https://mcli.invalid/ns#"
+    },
+    "@graph": [
+      {
+        "@id": "urn:mcli:entity:sha256:8d3316a1023f78996b629c8b61ea5e73023707f434afa1c1fdba88e2dfa9a494",
+        "@type": "prov:Entity"
+      },
+      {
+        "@id": "urn:mcli:pack:golden/appsec@1.0.0",
+        "@type": "prov:Entity"
+      },
+      {
+        "@id": "urn:mcli:activity:golden-1",
+        "@type": "prov:Activity",
+        "prov:used": [
+          {
+            "@id": "urn:mcli:entity:sha256:8d3316a1023f78996b629c8b61ea5e73023707f434afa1c1fdba88e2dfa9a494"
+          },
+          {
+            "@id": "urn:mcli:pack:golden/appsec@1.0.0"
+          }
+        ],
+        "prov:wasAssociatedWith": {
+          "@id": "urn:mcli:agent:claude-code"
+        }
+      },
+      {
+        "@id": "urn:mcli:entity:sha256:5fb0d75cd165c0c1e46662fea7ad7e03dd49a2ee0457564f8ad5ebf5aec140e2",
+        "@type": "prov:Entity",
+        "prov:wasGeneratedBy": {
+          "@id": "urn:mcli:activity:golden-1"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "urn:mcli:entity:sha256:8d3316a1023f78996b629c8b61ea5e73023707f434afa1c1fdba88e2dfa9a494"
+        }
+      },
+      {
+        "@id": "urn:mcli:agent:claude-code",
+        "@type": "prov:SoftwareAgent"
+      }
+    ]
+  }
+}

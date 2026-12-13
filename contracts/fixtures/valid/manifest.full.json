@@ -1,0 +1,33 @@
+{
+  "id": "capability://ea/adr-registry",
+  "version": "1.0.0",
+  "kind": "ea_authority",
+  "lifecycle_status": "active",
+  "ea_alignment": {
+    "adr_refs": [
+      "ADR-7"
+    ],
+    "radar_ring": "adopt",
+    "superseded_by": "capability://ea/next"
+  },
+  "tier3_domains": [
+    "payments"
+  ],
+  "tier4_schemas": [
+    "urn:schema:refund"
+  ],
+  "transport": {
+    "protocol": "mcp_http",
+    "endpoint": "https://ea.example/mcp",
+    "timeout_ms": 500
+  },
+  "fallback": {
+    "on_unavailable": "use_cached",
+    "on_rejected": "warn_with_alternative"
+  },
+  "provenance": {
+    "owner_team": "ea",
+    "source_repo": "git@example:ea/adr",
+    "prov_entity_uri": "urn://prov/adr-7"
+  }
+}

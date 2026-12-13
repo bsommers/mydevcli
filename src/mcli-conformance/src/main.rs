@@ -1,0 +1,119 @@
+//! Checks that a pack, capability manifest or telemetry event meets the contract.
+//! Exit 0 conforms, 1 has findings, 2 could not be checked.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use mcli_contracts::{inspect, read_limited, Fault, Kind};
+use serde_json::{json, Value};
+
+const PACK_FILE: &str = "mcli-pack.yaml";
+
+#[derive(Parser)]
+#[command(version)]
+struct Args {
+    /// Print findings as JSON.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// A pack directory holding mcli-pack.yaml.
+    #[command(name = "validate-pack")]
+    Pack { dir: PathBuf },
+    /// A capability manifest.
+    #[command(name = "validate-plugin")]
+    Plugin { manifest: PathBuf },
+    /// One telemetry envelope.
+    #[command(name = "validate-telemetry")]
+    Telemetry { event: PathBuf },
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    let checked = match &args.command {
+        Command::Pack { dir } => validate_pack(dir),
+        Command::Plugin { manifest } => validate(Kind::Manifest, manifest),
+        Command::Telemetry { event } => validate(Kind::Telemetry, event),
+    };
+    let faults = match checked {
+        Ok(faults) => faults,
+        Err(message) => {
+            eprintln!("error: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    if args.json {
+        let list: Vec<Value> = faults
+            .iter()
+            .map(|f| json!({"field": f.field, "message": f.message}))
+            .collect();
+        println!(
+            "{}",
+            json!({"conforms": faults.is_empty(), "findings": list})
+        );
+    } else if faults.is_empty() {
+        println!("ok");
+    } else {
+        // Messages quote the input, so keep control characters off the terminal.
+        for f in &faults {
+            println!("{}", f.to_string().replace(char::is_control, "?"));
+        }
+    }
+    ExitCode::from(u8::from(!faults.is_empty()))
+}
+
+fn validate(kind: Kind, path: &Path) -> Result<Vec<Fault>, String> {
+    let bytes = read_limited(path).map_err(|e| e.message)?;
+    Ok(inspect(kind, &bytes).1)
+}
+
+fn validate_pack(dir: &Path) -> Result<Vec<Fault>, String> {
+    let root = dir
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    let manifest = root.join(PACK_FILE);
+    if !manifest.is_file() {
+        return Ok(vec![Fault {
+            field: String::new(),
+            message: format!("{PACK_FILE} not found"),
+        }]);
+    }
+    let bytes = read_limited(&manifest).map_err(|e| e.message)?;
+    let (document, mut faults) = inspect(Kind::Pack, &bytes);
+    let Some(pack) = document else {
+        return Ok(faults);
+    };
+    for (list, keys) in [
+        ("rules", ["source", "remediation"]),
+        ("patterns", ["params", "files"]),
+    ] {
+        for (i, item) in pack[list].as_array().into_iter().flatten().enumerate() {
+            for key in keys {
+                let field = format!("/{list}/{i}/{key}");
+                let Some(name) = item[key].as_str() else {
+                    continue;
+                };
+                // Already reported as escaping the pack.
+                if faults.iter().any(|f| f.field == field) {
+                    continue;
+                }
+                let inside = root
+                    .join(name)
+                    .canonicalize()
+                    .is_ok_and(|p| p.starts_with(&root));
+                if !inside {
+                    faults.push(Fault {
+                        field,
+                        message: format!("{name:?} is missing or outside the pack"),
+                    });
+                }
+            }
+        }
+    }
+    Ok(faults)
+}

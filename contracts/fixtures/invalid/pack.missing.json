@@ -1,0 +1,35 @@
+{
+  "expect": "class",
+  "document": {
+    "apiVersion": "mcli/v1",
+    "kind": "Pack",
+    "name": "org/appsec-controls",
+    "version": "1.2.0",
+    "domains": [
+      "payments"
+    ],
+    "rules": [
+      {
+        "id": "sec/no-raw-sql",
+        "engine": "treesitter",
+        "language": "typescript",
+        "source": "rules/no-raw-sql.scm",
+        "remediation": "fixes/parameterize.yaml",
+        "severity": "high",
+        "default_mode": "shadow",
+        "bypassable": false,
+        "downgradable": false,
+        "on_unavailable": "fail_closed",
+        "escalate": false
+      }
+    ],
+    "patterns": [
+      {
+        "id": "payments/create-refund-handler",
+        "version": "2.1.0",
+        "params": "params.json",
+        "files": "template/"
+      }
+    ]
+  }
+}

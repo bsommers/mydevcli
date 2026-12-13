@@ -1,0 +1,45 @@
+{
+  "@context": {
+    "prov": "http://www.w3.org/ns/prov#",
+    "mcli": "https://mcli.invalid/ns#"
+  },
+  "@graph": [
+    {
+      "@id": "urn:mcli:entity:sha256:8d3316a1023f78996b629c8b61ea5e73023707f434afa1c1fdba88e2dfa9a494",
+      "@type": "prov:Entity"
+    },
+    {
+      "@id": "urn:mcli:pack:golden/appsec@1.0.0",
+      "@type": "prov:Entity"
+    },
+    {
+      "@id": "urn:mcli:activity:golden-1",
+      "@type": "prov:Activity",
+      "prov:used": [
+        {
+          "@id": "urn:mcli:entity:sha256:8d3316a1023f78996b629c8b61ea5e73023707f434afa1c1fdba88e2dfa9a494"
+        },
+        {
+          "@id": "urn:mcli:pack:golden/appsec@1.0.0"
+        }
+      ],
+      "prov:wasAssociatedWith": {
+        "@id": "urn:mcli:agent:claude-code"
+      }
+    },
+    {
+      "@id": "urn:mcli:entity:sha256:5fb0d75cd165c0c1e46662fea7ad7e03dd49a2ee0457564f8ad5ebf5aec140e2",
+      "@type": "prov:Entity",
+      "prov:wasGeneratedBy": {
+        "@id": "urn:mcli:activity:golden-1"
+      },
+      "prov:wasDerivedFrom": {
+        "@id": "urn:mcli:entity:sha256:8d3316a1023f78996b629c8b61ea5e73023707f434afa1c1fdba88e2dfa9a494"
+      }
+    },
+    {
+      "@id": "urn:mcli:agent:claude-code",
+      "@type": "prov:SoftwareAgent"
+    }
+  ]
+}

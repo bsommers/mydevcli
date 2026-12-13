@@ -1,0 +1,13 @@
+{
+  "component_id": "agent/rule-engine",
+  "interface_id": "IF-09",
+  "status": "degraded",
+  "reason": "pack stale",
+  "since": "2026-12-13T12:00:00Z",
+  "counters": {
+    "skipped": 2
+  },
+  "detail": {
+    "packs": 1
+  }
+}
