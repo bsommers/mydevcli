@@ -1,0 +1,147 @@
+# Build plan: mcli / mcli-agent
+
+Refined from `spec/mcli.md`. Where a plan and the spec disagree, the plan wins; the
+differences are listed under **Spec corrections**.
+
+## Goal
+
+Ship a local-first workstation tool (`mcli` CLI and `mcli-agent` daemon) that checks and
+remediates git and AI-assistant actions against signed packs, works offline, and accepts
+optional upstream services (registries, EA, mediation, fleet console) without being rebuilt.
+
+**Motivation (measured):** none yet. The spec gives targets, not observations. Plan 05
+produces the first baseline; until then every latency figure here is a target.
+
+## Phases
+
+| Plan | Delivers | Depends on | Class | Spec quarter |
+|---|---|---|---|---|
+| [01-base](01-base.md) | workspace, errors, paths, CLI frame, gate | - | core | Q1 |
+| [02-contracts](02-contracts.md) | schemas, protos, mocks, conformance | 01 | core | Q1 |
+| [03-agent-hook-api](03-agent-hook-api.md) | daemon, socket, IF-06, health | 02 | core | Q1 |
+| [04-shims-bootstrap](04-shims-bootstrap.md) | git and AI shims, `bootstrap`, `doctor` | 03 | core | Q1 |
+| [05-observability](05-observability.md) | events, scrubber, WAL, OTLP, stats | 03 | core | Q1 |
+| [06-rule-engine](06-rule-engine.md) | Tree-sitter and Wasm rules, patches, modes | 03, 05 | core | Q1-Q2 |
+| [07-packs-and-lock](07-packs-and-lock.md) | signed packs, composition, `mcli.lock` | 06 | core | Q2 |
+| [08-config-hot-reload](08-config-hot-reload.md) | layered config, live reload, `mcli config` | 04, 07 | core | Q2 |
+| [09-mcp](09-mcp.md) | `mcli mcp serve`, injection, MCP proxy | 07, 08 | core | Q2 |
+| [10-capability-registry](10-capability-registry.md) | manifests, lifecycle, discovery | 09 | core | Q2 |
+| [11-ea-mediation](11-ea-mediation.md) | EA provider interface, Git ADR, LeanIX | 10 | optional | Q2-Q3 |
+| [12-ingest-drift](12-ingest-drift.md) | scraper/differ adapter, drift hook | 10 | optional | Q1-Q3 |
+| [13-lineage](13-lineage.md) | PROV-O graph, `mcli lineage` | 05, 07, 09 | core | Q3 |
+| [14-ontology-projection](14-ontology-projection.md) | tiers 1-3 compiled to tier 4 tables | 07 | optional | Q3 |
+| [15-aicl-mediation](15-aicl-mediation.md) | escalation over IF-04 | 05, 06 | optional | Q4 |
+| [16-control-plane](16-control-plane.md) | discovery stream, multi-node coherency | 08 | optional | Q4 |
+| [17-console-rollout](17-console-rollout.md) | console API, rule health, release | 05, 16 | optional | Q4 |
+| [18-registry-service](18-registry-service.md) | Forge pack registry (Go) | 02, 07 | server | Q2 |
+| [19-mcp-forge-gateway](19-mcp-forge-gateway.md) | MCP Forge catalog and token broker (Go) | 02, 09 | server | Q2 |
+| [20-mediator-service](20-mediator-service.md) | AICL mediator (Go) | 02, 15 | server | Q4 |
+
+**Critical path:** 01 → 02 → 03 → (04 and 05 in parallel) → 06 → 07 → 08 → 09. After 02, the
+server side of 11, 12, 15 and 16 can be built in parallel against the mocks.
+
+**Core** plans make a usable product with no network service. An **optional** plan can be
+dropped without editing any core plan. **Server** plans are the upstream services; the
+workstation runs without them. Numbers are identifiers in dependency order, not a calendar:
+18 and 19 can run as soon as their dependencies are done.
+
+## Languages
+
+Rust for everything on the workstation (CLI, daemon, hook path, engine, local socket API,
+conformance). Go for server APIs (18, 19, 20, the server parts of 16 and 17). Protos and JSON
+schemas in `contracts/` are the only shared source. See `docs/adr/0001-languages.md`.
+
+## Interfaces
+
+| ID | Between | Form | Defined in | Built in |
+|---|---|---|---|---|
+| IF-01 | pattern repos → registry | `mcli-pack.yaml`, signed bundle | 02 | 07, 12 |
+| IF-02 | registry → agent | OCI or HTTPS bundle fetch | 02 | 07 |
+| IF-03 | MCP Forge → agent | MCP over streamable HTTP | 02 | 09 |
+| IF-04 | agent ↔ mediator | gRPC `mcli.mediation.v1` | 02 | 15 |
+| IF-05 | agent → collector | OTLP and PROV-O JSON-LD | 02 | 05, 13 |
+| IF-06 | shims ↔ agent | HTTP/1.1 and JSON on a Unix socket | 02 | 03 |
+| IF-07 | assistants/IDEs ↔ agent | MCP, stdio or loopback HTTP | 02 | 09 |
+| IF-08 | agent/mediator ↔ EA system | `mcli.ea.v1` provider | 02 | 11 |
+| IF-09 | anyone → component health | `ComponentHealthReport` | 02 | 03, 05 |
+| IF-10 | console → fleet backend | REST | 02 | 17 |
+| IF-11 | management node → agent | gRPC delta discovery `mcli.fds.v1` | 02 | 16 |
+
+## Global constraints
+
+Every task in every plan must keep these.
+
+- **G1 Offline first.** No hook decision waits on the network, except an explicit escalation
+  (plan 15), which has a deadline and a configured fallback.
+- **G2 Latency.** Warm `allow` from shim start to exit: p95 under 10 ms for a file up to
+  200 KiB. Hard deadline 50 ms per local evaluation, then the fail policy applies.
+- **G3 Tighten only.** A repo file, local override, environment variable or agent-reachable
+  API can never loosen a signed org rule.
+- **G4 Verify before load.** Unsigned or badly signed packs and config are never applied;
+  the last known good revision stays active.
+- **G5 No source leaves the machine** in telemetry, lineage or escalation: no code, prompts,
+  diffs, absolute paths or raw identities.
+- **G6 Never silent.** A skipped check, fallback or dropped event is visible in the response
+  `degraded` list and in a counter.
+- **G7 Deterministic.** The same inputs, packs and config revision give byte-identical
+  decisions and patches.
+- **G8 Git safety.** Never modify the index or commit on the user's behalf; keep hooks the
+  repo already had.
+- **G9 Optional stays optional.** Core crates do not depend on an optional plan's crate.
+- **G10 Versioned contracts.** Additive change within `v1`; anything else is a new version.
+- **G11 Instrumented.** Each component ships its health report and `mcli.*` metrics in the
+  same task that adds it. Health from plan 03 on; metrics from plan 05 on.
+
+## Shared definitions
+
+- **Decision severity:** `deny` > `escalate` > `patch` > `allow`. The most severe wins.
+- **Mode:** `off` < `shadow` < `warn` < `enforce`. `shadow` records and returns `allow`;
+  `warn` returns `allow` with findings; `enforce` returns the computed decision. `warn` is a
+  mode, never a decision.
+- **Priority:** lower number wins. Security 100, platform 200, domain 300.
+- **Lifecycle:** `candidate`, `shadow`, `trial`, `active`, `deprecated`, `disabled`, `rejected`.
+- **Health:** `healthy`, `degraded`, `shadow_only`, `unhealthy`, `disconnected`, `unmounted`,
+  `rejected`.
+
+## Spec corrections
+
+| # | Spec problem | Plan resolution |
+|---|---|---|
+| D1 | Architecture response appears twice, with different certainty | Use the second, hedged version |
+| D2 | `forge.tip`, `TipMediator`, `escalate_to_tip`, `meditation_endpoint` | `mcli.mediation.v1.Mediator`, `escalate`, `mediation_endpoint`; "AICL" is the service name |
+| D3 | IF-04 names both mediation and the discovery stream | Discovery stream is IF-11 |
+| D4 | `StreamDirectives` and discovery both push rule modes | One path: IF-11 |
+| D5 | Lifecycle and capability-kind enums differ between sections | Union, defined above and in 02 |
+| D6 | Priority numbers read both ways | Lower wins everywhere |
+| D7 | "Zero data loss" from a bounded ring buffer | Bounded, drop-oldest, drops counted |
+| D8 | Telemetry claims no paths, but `MediationRequest` sends workspace path and identity | `repo_id` and keyed hash only (G5) |
+| D9 | Three telemetry event types, while the flows describe more; hook-only metrics required on all | Full event list; `metrics` required only for hook events |
+| D10 | `trace_id` typed as UUID | W3C trace context, 32 hex characters |
+| D11 | Local override could set `hook.mode=shadow`; bypass variable unrestricted | G3; rules carry `bypassable` |
+| D12 | Noisy rules auto-downgrade, so bypass spam could disable security rules | Rules carry `downgradable`; security class defaults to false |
+| D13 | Global `core.hooksPath` silently disables repo hooks | Shim chains to them (G8) |
+| D14 | Daemon-down behavior only says "auto-start" | Per-rule-class fail policy, readable without the daemon |
+| D15 | Floating control updates versus a pinned lock | Lock records every resolved digest; no silent downgrade |
+| D16 | "Byte-identical" signed snapshots across nodes | Compare content digests; signatures may differ |
+
+## Decisions
+
+Confirmed 2026-12-13: the product is `mcli` ("Forge" and "MCP Forge" remain the names of the
+two registry services); this repo builds both workstation and server sides; the existing
+scraper is Go and Python.
+
+| # | Open question | Assumed | Needed by |
+|---|---|---|---|
+| O2 | Go for server APIs (recommended, not yet confirmed) | yes | 16 |
+| O3 | Windows support in the first release? | Linux and macOS only | 03 |
+| O4 | Where is the scraper, and what lineage format does it emit? | unknown | 12 |
+| O5 | Which assistants must the first shims cover? | Claude Code, then others | 04 |
+| O7 | Consensus store for multi-node | PostgreSQL | 16 |
+
+## Working a phase
+
+1. Read this file and the phase file; nothing else should be needed.
+2. Per task: write the listed tests, watch them fail, implement, run
+   `scripts/verify.sh --quick`.
+3. A phase is done when its **Done when** list holds and `scripts/verify.sh` passes.
+4. New test binaries go in `tests/<tier>/` with a `[[test]]` entry in the owning crate.
