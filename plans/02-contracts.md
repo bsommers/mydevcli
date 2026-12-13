@@ -142,7 +142,7 @@ Verify after each: `scripts/verify.sh --tier lint,unit,integration,security`.
   the bundle and signature formats.
 - YAML gets a depth pre-scan: the parser alone took 20 s to refuse deep nesting.
 - `deny.toml` also allows MIT-0, Zlib and BSD-3-Clause.
-- **Open:** macOS and the CI workflow are unverified (no remote).
+- CI passes on Linux and macOS (2026-12-13).
 
 ## Threats
 | Risk | Mitigation |

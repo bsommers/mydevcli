@@ -67,7 +67,7 @@ G7, G10. `mcli-core` has no async runtime and no network dependency.
 
 ### 4. CI
 **Files:** `.github/workflows/verify.yml`, `rust-toolchain.toml`, `deny.toml`
-- [ ] Run `scripts/verify.sh` on Linux and macOS (workflow written; not yet run on a remote); pin actions by commit; add a dependency
+- [x] Run `scripts/verify.sh` on Linux and macOS; pin actions by commit; add a dependency
       license and advisory check
 - [x] Verify: the same script passes on a clean copy (Linux)
 
@@ -76,7 +76,7 @@ G7, G10. `mcli-core` has no async runtime and no network dependency.
 - `Env::var` returns `OsString`, so a non-UTF-8 `MCLI_HOME` is honoured.
 - `ensure` tightens `run/`, `cache/` and `telemetry/` to 0700; it leaves the root's mode alone
   and refuses it if group or others can write.
-- **Open:** macOS is unverified until CI runs.
+- CI passes on Linux and macOS (2026-12-13).
 
 ## Threats
 | Risk | Mitigation |
