@@ -7,10 +7,12 @@
   added. `scripts/verify.sh` 12/12 locally.
 - **Also done:** docs refocused on developer experience first, architecture second;
   diagrams from `scripts/render-graphics.py` (hand-laid; keep in step with `architecture.mmd`).
-- **Not done:** an uncommitted plan 03 skeleton is in the working tree (`src/mcli-agent/`, four
-  test stubs, `Cargo.toml`, `Cargo.lock`); it was never built. No collector config. `scripts/examples.sh` is not in CI.
-- **Next:** plan 03: build the skeleton, then parallel subagents for combine, server and
-  lifecycle, auth and paths, evaluator host; health report and `mcli agent` commands last.
+- **Since:** ADR 0005; plan 03 built with parallel subagents, reviewed and fixed. Founding
+  principles added to `plans/README.md` (G14, G15); ADR 0007 (proposed, four-tier ontology),
+  plan 14 now core, plan 24 (verbs), `docs/harness-support.md`. Committed and pushed.
+- **Not done:** owner questions on ontology and verbs; leaked-worker restart; golden fixtures
+  need keyed hashes and `actedOnBehalfOf`; collector config; `scripts/examples.sh` not in CI.
+- **Next:** plan 14 part A contract fields (before v1 freeze); then plans 04 and 05.
 - **Decided:** product `mcli`; "TIP" = AICL; this repo builds workstation and server; scraper is
   Go and Python; LeanIX adapter server side; PostgreSQL; licence Apache-2.0.
 - **Open:** Go for server APIs (O2, recommended, unconfirmed); O3, O4, O5 in `plans/README.md`.

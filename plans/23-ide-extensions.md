@@ -2,6 +2,9 @@
 
 **Depends:** 06, 09 (lineage view needs 13) · **Class:** optional · **Interfaces:** IF-06, IF-07, IF-09
 
+JetBrains means IntelliJ IDEA, PyCharm and the other IntelliJ Platform IDEs. VS Code includes its
+forks (Cursor, Devin Desktop, Antigravity IDE). See `docs/harness-support.md`.
+
 ## Goal
 Developers see findings, fixes and approved patterns inside VS Code and JetBrains IDEs. The
 extensions are thin clients of `mcli-agent` and hold no policy.
@@ -35,6 +38,10 @@ extensions are thin clients of `mcli-agent` and hold no policy.
 Use native widgets. Microsoft's webview UI toolkit is deprecated; a view that truly needs web
 content reuses plan 22's components and follows the editor's theme variables. The JDK version
 follows the targeted IDE platform.
+
+The JetBrains plugin depends only on `com.intellij.modules.platform` unless a feature needs
+more, and Plugin Verifier runs against IntelliJ IDEA and PyCharm at least. The VS Code extension
+is checked in each fork before that fork is listed as supported.
 
 ## Constraints
 G1, G2, G3, G6, G8. Checks never block the editor's UI thread. In an untrusted workspace the

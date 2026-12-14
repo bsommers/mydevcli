@@ -9,6 +9,8 @@ pub enum ErrorCode {
     /// Ownership or mode bits make a path unsafe to use.
     Permission,
     Io,
+    /// The agent is not running or does not answer.
+    Unavailable,
 }
 
 #[derive(Debug)]

@@ -72,7 +72,7 @@ def architecture():
 
     # request path
     node(45, 100, 180, 64, ["git and assistant", "shims [04]"], True)
-    node(385, 100, 170, 64, ["mcli-agent", "daemon [03]"], True)
+    node(385, 100, 170, 64, ["mcli-agent", "daemon [03]"], False)
     node(605, 100, 130, 64, ["rule engine", "[06]"], True)
     node(785, 100, 145, 64, ["packs and", "mcli.lock [07]"], True)
     node(1040, 100, 190, 64, ["pack registry [18]"], True)

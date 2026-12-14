@@ -19,7 +19,7 @@ pub fn combine(findings: &[Finding], snapshot: &PolicySnapshot) -> HookEvalRespo
 CLI: `mcli agent start|stop|status [--foreground]`. The daemon is the same binary as the CLI.
 
 ## Constraints
-G1, G2, G6, G7, G11. Socket 0600 inside a 0700 dir; the peer's user id must equal ours. An
+G1, G2, G6, G7, G11, G13. Socket 0600 inside a 0700 dir; the peer's user id must equal ours. An
 evaluator that errors, panics or overruns yields its rules' `on_unavailable` result and a
 `degraded` entry. No TCP listener in this plan.
 
@@ -39,11 +39,11 @@ evaluator that errors, panics or overruns yields its rules' `on_unavailable` res
 | 03-TC-11 | Same request twice | identical response bytes apart from ids | unit |
 
 ## Tasks
-1. **`combine` and decision logic** (`src/mcli-agent/src/combine.rs`): pure; TC-11.
+1. **`combine` and decision logic** (`src/mcli-domain/src/combine.rs`): pure; TC-11.
 2. **Socket server and lifecycle** (`server.rs`, `lifecycle.rs`): single-instance lock held
    on a file lock, not the pid; TC-01, 02, 05, 06, 09.
 3. **Peer check and path confinement** (`auth.rs`, `paths.rs`): TC-03, 04.
-4. **Evaluator host** (`evaluator.rs`): deadlines, panic isolation; TC-07, 08.
+4. **Evaluator host** (`src/mcli-domain/src/host.rs`, no async runtime): deadlines, panic isolation; TC-07, 08.
 5. **Health report and `mcli agent status`**: TC-10.
 
 Verify: `scripts/verify.sh`.
@@ -57,3 +57,13 @@ Verify: `scripts/verify.sh`.
 ## Done when
 The daemon answers the golden request with `allow`, survives every fault row, and `status`
 prints the plumbing report.
+
+## As built (2026-12-13)
+- TC-01..11 pass on Linux (`scripts/verify.sh`, 18/18). macOS is left to CI.
+- Decision logic is in `mcli-domain` (`combine`, `host`, `policy`), adapters in `mcli-agent`
+  (ADR 0005). The host uses threads, not an async runtime, so any frontend can call it.
+- Added to the plan: a patch verdict with no patch becomes `deny`; an `Instance` lock by `flock`
+  plus an `fcntl` lock that lets the kernel name the holder; `GET /v1/system/plumbing` returns
+  `{"components": [...]}`.
+- Not done: restarting the daemon when leaked evaluator threads pass a threshold (they are only
+  counted). Bounded memory under load is limited by design, not measured.

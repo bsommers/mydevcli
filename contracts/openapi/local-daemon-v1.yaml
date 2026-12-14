@@ -138,7 +138,26 @@
         "summary": "Component health (IF-09)",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "components"
+                  ],
+                  "properties": {
+                    "components": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "../schemas/component-health.json"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request",

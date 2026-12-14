@@ -5,7 +5,7 @@
 **`mcli` is meant to be easy: install it once, keep working as you do now, and hear from it only
 when something needs you.**
 
-> **Status: early. That experience is planned, not built.** Nothing is checked or blocked today.
+> **Status: early. That experience is mostly planned, not built.** Nothing is checked or blocked today.
 
 ## The short version
 
@@ -28,9 +28,9 @@ More: [the developer experience](docs/developer-experience.md).
 
 | | |
 |---|---|
-| Works today | `mcli paths`, versioned contracts, `mcli-conformance` (pack and message shape checks, no signatures), `mcli-mock` (stand-in services) |
-| Planned | setup, agent, git and assistant hooks, rule engine, signed packs, everything above |
-| Progress | plans 01 and 02 of 23 are built; see the [build plan](plans/README.md) |
+| Works today | `mcli paths`, the local agent daemon (`mcli agent start\|stop\|status`; no rules yet, so it allows everything), versioned contracts, `mcli-conformance` (pack and message shape checks, no signatures), `mcli-mock` (stand-in services) |
+| Planned | setup, git and assistant hooks, rule engine, signed packs, everything above |
+| Progress | plans 01-03 of 23 are built; see the [build plan](plans/README.md) |
 
 ## How it is put together
 

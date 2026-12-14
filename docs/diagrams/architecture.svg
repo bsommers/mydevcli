@@ -10,9 +10,9 @@
 <rect x="45" y="100" width="180" height="64" rx="8" fill="#f6f6f6" stroke="#7b8794" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="135.0" y="128.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="14" fill="#444444" text-anchor="middle" xml:space="preserve">git and assistant</text>
 <text x="135.0" y="146.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="14" fill="#444444" text-anchor="middle" xml:space="preserve">shims [04]</text>
-<rect x="385" y="100" width="170" height="64" rx="8" fill="#f6f6f6" stroke="#7b8794" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="470.0" y="128.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="14" fill="#444444" text-anchor="middle" xml:space="preserve">mcli-agent</text>
-<text x="470.0" y="146.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="14" fill="#444444" text-anchor="middle" xml:space="preserve">daemon [03]</text>
+<rect x="385" y="100" width="170" height="64" rx="8" fill="#e3f1e8" stroke="#2f7d4f" stroke-width="1.5"/>
+<text x="470.0" y="128.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="14" fill="#1f2933" text-anchor="middle" xml:space="preserve">mcli-agent</text>
+<text x="470.0" y="146.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="14" fill="#1f2933" text-anchor="middle" xml:space="preserve">daemon [03]</text>
 <rect x="605" y="100" width="130" height="64" rx="8" fill="#f6f6f6" stroke="#7b8794" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="670.0" y="128.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="14" fill="#444444" text-anchor="middle" xml:space="preserve">rule engine</text>
 <text x="670.0" y="146.0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif" font-size="14" fill="#444444" text-anchor="middle" xml:space="preserve">[06]</text>

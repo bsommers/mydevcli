@@ -1,0 +1,23 @@
+[package]
+name = "mcli-domain"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# ADR 0005: no transport, runtime or store here. `tests/boundary` checks this list.
+[dependencies]
+mcli-contracts = { path = "../mcli-contracts" }
+mcli-core = { path = "../mcli-core" }
+tracing = "0.1"
+
+[dev-dependencies]
+serde_json = "1"
+
+[[test]]
+name = "domain_boundary"
+path = "../../tests/integration/domain_boundary.rs"
+
+[[test]]
+name = "agent_faults"
+path = "../../tests/torture/agent_faults.rs"

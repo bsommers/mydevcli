@@ -13,8 +13,13 @@ path = "src/main.rs"
 name = "smoke_cli"
 path = "../../tests/smoke/smoke_cli.rs"
 
+[[test]]
+name = "agent_cli"
+path = "../../tests/system/agent_cli.rs"
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+mcli-agent = { path = "../mcli-agent" }
 mcli-core = { path = "../mcli-core" }
 serde_json = "1"
 tracing = "0.1"

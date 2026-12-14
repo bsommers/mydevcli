@@ -48,6 +48,14 @@ bootstrap  /home/you/.mcli/bootstrap.yaml
 
 This only reports the layout; it creates nothing.
 
+Optionally, try the [agent daemon](running.md#agent-daemon):
+
+```bash
+cargo run -q -p mcli-cli -- agent start
+cargo run -q -p mcli-cli -- agent status
+cargo run -q -p mcli-cli -- agent stop
+```
+
 ## 5. Next
 
 Try the [examples](examples.md). If something fails, see

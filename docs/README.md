@@ -18,5 +18,6 @@ Then reference:
 - Subsystems: [contracts](contracts.md), [mocks and conformance](mocks-and-conformance.md)
 - [Diagrams](diagrams/README.md)
 
-Also: [decisions](adr/0001-languages.md), [build plan](../plans/README.md),
+Also: [harness support](harness-support.md), [ontology grounding](adr/0007-ontology-grounding.md),
+[decisions](adr/0001-languages.md), [build plan](../plans/README.md),
 [checkpoint](CHECKPOINT.md).

@@ -6,8 +6,8 @@
 behind it.
 
 **Status: this page describes the design.** Today only `mcli paths`, the contracts,
-`mcli-conformance` and `mcli-mock` exist. Setup, the agent, hooks and rules are planned, so
-none of the steps below can be run yet. The links point to the plan for each part.
+`mcli-conformance`, `mcli-mock` and the [agent daemon](running.md#agent-daemon) exist. Setup,
+hooks and rules are planned, so none of the steps below can be run yet. The links point to the plan for each part.
 
 ![The planned developer experience](diagrams/developer-experience.svg)
 
@@ -26,6 +26,26 @@ none of the steps below can be run yet. The links point to the plan for each par
    see why, with a diff where one is safe. You decide whether to apply it.
 6. **Later you wonder why.** You ask where a file or finding came from
    ([plan 13](../plans/13-lineage.md)).
+
+## Verbs by role
+
+One small set of verbs follows each role's lifecycle
+([plan 24](../plans/24-lifecycle-verbs.md)). **All of them are planned; none can be run yet.**
+Packs add rules and patterns behind these verbs, not new verbs.
+
+| Role | Verbs (planned) | Typical use |
+|---|---|---|
+| Developer | bootstrap, check, remediate, test, commit, push, explain | set up once; check and fix a change, then send it |
+| Engineer | the developer's, plus scan | the same, and find problems across a whole repo |
+| Architect | check, scan, report, explain | see whether code follows the approved patterns |
+| Enterprise architect | scan, report, explain | see technology choices and drift, with their sources |
+| Security engineer | scan, remediate, check, report, explain | find weaknesses, fix what is safe, keep the evidence |
+
+Publishing and pinning rules (packs, lock, sync), the capability catalog and lineage keep their
+own commands.
+
+Commit and push wrap git for a person at a terminal. They ask before acting, run all your
+hooks, and are never run by a hook or an AI assistant.
 
 ## The three outcomes
 

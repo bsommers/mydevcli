@@ -5,6 +5,20 @@ earlier export `spec/mcli.md`; the build specification wins between the two. Whe
 spec disagree, the plan wins; the differences are listed under **Spec corrections**. The
 specification's "TIP" is what the plans call AICL.
 
+## Founding principles
+
+Set by the product owner, 2026-12-13. A plan that conflicts with one of these is wrong.
+
+1. `mcli` is installed on developers' and engineers' workstations.
+2. It works with AI coding agents and harnesses (Cursor, Claude Code, agy, pi, opencode and
+   others) and with IDEs (VS Code; JetBrains: IntelliJ, PyCharm and others).
+3. Its verbs follow the lifecycles of developers, engineers, architects, enterprise architects
+   and security engineers: `bootstrap`, `check`, `scan`, `remediate`, `test`, `commit`, `push`,
+   `report` and more (plan 24).
+4. All functionality is aligned with domain ontologies in a four-tier, BFO-informed
+   architecture (`docs/adr/0007-ontology-grounding.md`).
+5. PROV-O is the provenance model for all of it.
+
 ## Goal
 
 Ship a local-first workstation tool (`mcli` CLI and `mcli-agent` daemon) that checks and
@@ -30,8 +44,8 @@ produces the first baseline; until then every latency figure here is a target.
 | [10-capability-registry](10-capability-registry.md) | manifests, lifecycle, discovery | 09 | core | Q2 |
 | [11-ea-mediation](11-ea-mediation.md) | EA provider interface, Git ADR, LeanIX | 10 | optional | Q2-Q3 |
 | [12-ingest-drift](12-ingest-drift.md) | scraper/differ adapter, drift hook | 10 | optional | Q1-Q3 |
-| [13-lineage](13-lineage.md) | PROV-O graph, `mcli lineage` | 05, 07, 09 | core | Q3 |
-| [14-ontology-projection](14-ontology-projection.md) | tiers 1-3 compiled to tier 4 tables | 07 | optional | Q3 |
+| [13-lineage](13-lineage.md) | PROV-O graph, `mcli lineage`; records from the first event | 05, 07, 09, 14A | core | Q1-Q3 |
+| [14-ontology-projection](14-ontology-projection.md) | concept registry, then compiled tiers | A: 02; B: 07 | core | A: Q1; B: Q3 |
 | [15-aicl-mediation](15-aicl-mediation.md) | escalation over IF-04 | 05, 06 | optional | Q4 |
 | [16-control-plane](16-control-plane.md) | discovery stream, multi-node coherency | 08 | optional | Q4 |
 | [17-console-rollout](17-console-rollout.md) | console API, rule health, release | 05, 16 | optional | Q4 |
@@ -41,6 +55,7 @@ produces the first baseline; until then every latency figure here is a target.
 | [21-telemetry-collector](21-telemetry-collector.md) | OTel collector, event and lineage store (Go) | 02, 05, 13 | server | Q1-Q3 |
 | [22-console-web-ui](22-console-web-ui.md) | web console UI (React) | 17 or its mock | optional | Q3-Q4 |
 | [23-ide-extensions](23-ide-extensions.md) | VS Code and JetBrains extensions | 06, 09 | optional | Q3-Q4 |
+| [24-lifecycle-verbs](24-lifecycle-verbs.md) | role verbs: `check`, `scan`, `commit`, `report` and more | 04, 05, 06, 07 | core | Q2 |
 
 **Critical path:** 01 → 02 → 03 → (04 and 05 in parallel) → 06 → 07 → 08 → 09. After 02, the
 server side of 11, 12, 15 and 16 can be built in parallel against the mocks.
@@ -54,7 +69,8 @@ workstation runs without them. Numbers are identifiers in dependency order, not 
 
 Rust for everything on the workstation (CLI, daemon, hook path, engine, local socket API,
 conformance). Go for server APIs (18, 19, 20, 21, the server parts of 11, 16 and 17).
-TypeScript for the web console and the VS Code extension, Kotlin for the JetBrains plugin. Protos and JSON
+TypeScript for the web console, the VS Code extension and the thin opencode and pi plugins,
+Kotlin for the JetBrains plugin. Protos and JSON
 schemas in `contracts/` are the only shared source. See `docs/adr/0001-languages.md`.
 
 ## Interfaces
@@ -91,7 +107,8 @@ Every task in every plan must keep these.
   `degraded` list and in a counter.
 - **G7 Deterministic.** The same inputs, packs and config revision give byte-identical
   decisions and patches.
-- **G8 Git safety.** Never modify the index or commit on the user's behalf; keep hooks the
+- **G8 Git safety.** Never modify the index or commit on the user's behalf (a person running
+  `mcli commit` or `mcli push`, plan 24, is the user acting; hooks and assistants never do); keep hooks the
   repo already had.
 - **G9 Optional stays optional.** Core crates do not depend on an optional plan's crate.
 - **G10 Versioned contracts.** Additive change within `v1`; anything else is a new version.
@@ -99,6 +116,14 @@ Every task in every plan must keep these.
   same task that adds it. Health from plan 03 on; metrics from plan 05 on.
 
 - **G12 Scriptable.** Every `mcli` command that prints results accepts `--json`.
+- **G13 Ports and adapters.** Decision logic lives in `mcli-domain` and depends on no
+  transport, runtime or store; frontends and providers are adapters around it
+  (`docs/adr/0005-hexagonal-architecture.md`).
+
+- **G14 Grounded.** Every verb, rule, pattern, finding and capability names the ontology
+  concepts it serves. Developers see plain domain words; upper-tier terms stay internal.
+- **G15 Provenance.** Every action that reads policy, decides or changes something records
+  PROV-O: what was used, what was produced, and who or which agent did it.
 
 ## Shared definitions
 
@@ -138,6 +163,7 @@ Every task in every plan must keep these.
 | D21 | Web console and IDE extensions named, not specified | Plans 22 and 23 |
 | D22 | "Multi-agent orchestrator" and "enterprise service graph" undefined | One pluggable reviewer (plan 20) until an owner defines more |
 | D23 | Consensus store given as Raft or etcd | PostgreSQL behind `StateStore` (plan 16) |
+| D24 | An ontology compiler and store embedded in the agent | Signed lookup tables only; no reasoner in the agent or hooks (ADR 0007) |
 
 ## Team workstreams
 
@@ -169,7 +195,6 @@ the spec's `forge.tip.v1` messages.
 | O2 | Go for server APIs (recommended, not yet confirmed) | yes | 16 |
 | O3 | Windows support in the first release? | Linux and macOS only | 03 |
 | O4 | Where is the scraper, and what lineage format does it emit? | unknown | 12 |
-| O5 | Which assistants must the first shims cover? | Claude Code, then others | 04 |
 
 ## Working a phase
 

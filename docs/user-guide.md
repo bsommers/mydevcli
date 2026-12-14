@@ -26,6 +26,7 @@ Follow [GETTING_STARTED.md](GETTING_STARTED.md): prerequisites, build, verify, f
 ## Reference
 
 - Flags, environment variables, exit codes: [running.md](running.md)
+- Starting and stopping the agent: [running.md](running.md#agent-daemon)
 - Pack and lock formats: [contracts.md](contracts.md)
 
 ## Troubleshooting & FAQ
@@ -35,9 +36,11 @@ Follow [GETTING_STARTED.md](GETTING_STARTED.md): prerequisites, build, verify, f
 | `MCLI_HOME must be an absolute path` | relative `MCLI_HOME` or `HOME` | use an absolute path |
 | `cannot locate the mcli home directory` | `HOME` unset | set `MCLI_HOME` |
 | `socket path is N bytes; the limit is ...` | Unix sockets allow 107 bytes (103 on macOS) | set a shorter `MCLI_HOME` |
+| `mcli agent status` exits 3 | the agent is not running | `mcli agent start`; see `<mcli home>/run/agent.log` |
 | `mocks listen on loopback only` | `--listen` is not loopback | use `127.0.0.1` |
 | `is missing or outside the pack` | a referenced file is absent or a symlink leaves the pack | keep files inside the pack |
 
-**Does mcli block my commits?** No. No hooks are installed yet.
+**Does mcli block my commits?** No. No hooks are installed yet, and the agent has no rules.
 
-**Does anything leave my machine?** No. `mcli` and `mcli-conformance` make no network calls.
+**Does anything leave my machine?** No. `mcli` and `mcli-conformance` make no network calls; the agent
+listens only on a local Unix socket.

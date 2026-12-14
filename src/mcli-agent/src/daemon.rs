@@ -1,0 +1,116 @@
+//! Run the daemon in this process until SIGTERM or SIGINT.
+
+use std::sync::Arc;
+
+use mcli_core::{ErrorCode, McliError, McliHome};
+use mcli_domain::host::{EvaluatorHost, HostLimits};
+use mcli_domain::policy::PolicySnapshot;
+use tokio::signal::unix::{signal, SignalKind};
+
+use crate::auth::SystemPeer;
+use crate::lifecycle::Instance;
+use crate::server::{serve, ServerConfig, MAX_BODY};
+
+/// The default hook prints the panic message, which may quote a request.
+fn log_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        let thread = std::thread::current();
+        let thread = thread.name().unwrap_or("unnamed");
+        let location = info.location().map(ToString::to_string).unwrap_or_default();
+        tracing::error!(thread, %location, "panic");
+    }));
+}
+
+/// `Ok(false)` when another daemon already serves this home.
+pub fn run(home: &McliHome) -> Result<bool, McliError> {
+    home.ensure()?;
+    let Some(instance) = Instance::acquire(home)? else {
+        return Ok(false);
+    };
+    log_panics();
+    let io = |e: std::io::Error| McliError::new(ErrorCode::Io, format!("daemon: {e}"));
+    let runtime = tokio::runtime::Runtime::new().map_err(io)?;
+    runtime.block_on(async {
+        // Installed before the socket exists, so a stop can never be missed.
+        let mut term = signal(SignalKind::terminate()).map_err(io)?;
+        let mut interrupt = signal(SignalKind::interrupt()).map_err(io)?;
+        let listener = instance.listen()?;
+        // No rules yet: plan 06 adds evaluators and plan 07 the signed snapshot.
+        let host = EvaluatorHost::new(
+            Vec::new(),
+            Arc::new(PolicySnapshot::default()),
+            HostLimits::default(),
+        );
+        let config = ServerConfig {
+            peers: Arc::new(SystemPeer),
+            uid: rustix::process::geteuid().as_raw(),
+            host: Arc::new(host),
+            max_body: MAX_BODY,
+        };
+        serve(listener, config, async move {
+            tokio::select! {
+                _ = term.recv() => {}
+                _ = interrupt.recv() => {}
+            }
+        })
+        .await
+    })?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Debug;
+    use std::sync::{Arc, Mutex};
+
+    use tracing::field::{Field, Visit};
+    use tracing::{span, Event, Metadata, Subscriber};
+
+    /// Collects every event field as text.
+    struct Capture(Arc<Mutex<String>>);
+
+    impl Visit for Capture {
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            *self.0.lock().unwrap() += &format!("{field}={value:?};");
+        }
+    }
+
+    impl Subscriber for Capture {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+        fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
+        fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
+        fn event(&self, event: &Event<'_>) {
+            event.record(&mut Capture(Arc::clone(&self.0)));
+        }
+        fn enter(&self, _: &span::Id) {}
+        fn exit(&self, _: &span::Id) {}
+    }
+
+    #[test]
+    fn a_panic_is_logged_without_its_message() {
+        let log = Arc::new(Mutex::new(String::new()));
+        let previous = std::panic::take_hook();
+        super::log_panics();
+        let worker = std::thread::Builder::new().name("mcli-eval".into()).spawn({
+            let log = Arc::clone(&log);
+            move || {
+                tracing::subscriber::with_default(Capture(log), || {
+                    let _ = std::panic::catch_unwind(|| panic!("s3cret-content"));
+                });
+            }
+        });
+        let joined = worker.unwrap().join();
+        std::panic::set_hook(previous);
+        joined.unwrap();
+
+        let log = log.lock().unwrap();
+        assert!(log.contains("mcli-eval"), "{log}");
+        assert!(log.contains("daemon.rs:"), "{log}");
+        assert!(!log.contains("s3cret"), "{log}");
+    }
+}

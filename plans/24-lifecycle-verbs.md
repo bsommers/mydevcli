@@ -1,0 +1,192 @@
+# 24: Lifecycle verbs
+
+**Depends:** 04, 05, 06, 07 · **Class:** core · **Interfaces:** IF-06 (client)
+
+## Goal
+Developers, engineers, architects, enterprise architects and security engineers reach `mcli`
+through one short set of verbs that follow their lifecycles (founding principle 3). Each verb
+is a way into an engine another plan builds; this plan adds no second engine.
+
+## Verbs
+
+Nine lifecycle verbs. **None is built today** (only `paths` and `agent` exist, and they are not
+lifecycle verbs). `bootstrap` is specified and built in plan 04; this plan owns the other eight.
+The count is fixed: adding a verb is a change to this plan.
+
+| Verb | Main personas | What it does | Engine (plan) | Status | Concept area |
+|---|---|---|---|---|---|
+| `bootstrap` | developer, engineer | connects git and assistants to the agent | 04 | planned | workspace setup |
+| `check` | all | verdict on the change about to land: staged, or a given diff range | 06, 07; architecture rules 11, 12 | planned | policy compliance |
+| `scan` | security, architect, EA | findings over the whole workspace or a path | 06, 07; drift 12; technology choice 11 | planned | weakness and conformance |
+| `remediate` | developer, engineer, security | applies the safe patches for current findings to the worktree | 06 (`patch apply`), 09 (patterns) | planned | remediation |
+| `test` | developer, engineer | runs the repo's tests and records the result | 24 (runner), 13 (record) | planned | verification |
+| `commit` | developer, engineer | `check`, then `git commit` of what is already staged | 24 (git port), 04 (hooks) | planned | change |
+| `push` | developer, engineer | `check` of the outgoing commits, then `git push` | 24 (git port), 04 (hooks) | planned | change publication |
+| `report` | security, architect, EA | a readable account of findings, decisions and provenance | 05, 13; 10, 11, 12 if present | planned | evidence |
+| `explain` | all | why a rule or finding applies, in domain words, with its source | 06, 07, 14 if present | planned | explanation |
+
+Concept areas are plain words until `docs/adr/0007-ontology-grounding.md` maps each to its
+concepts (G14).
+
+Existing commands keep their jobs and are not wrapped in new names:
+
+| Need | Command (plan) |
+|---|---|
+| Is my setup healthy, remove it | `doctor`, `uninstall` (04) |
+| Get, pin and publish rules | `sync`, `lock`, `pack build\|sign\|verify`, `init --stack` (07) |
+| Settings | `config` (08) |
+| Add an approved pattern | `pattern inject` (09) |
+| What exists and is approved | `catalog` (10) |
+| Where did this come from | `lineage` (13) |
+| Raw counters and exported data | `stats`, `telemetry` (05) |
+| One patch by id | `patch apply <id>` (06), the step `remediate` repeats |
+
+## Contracts
+```
+mcli check     [PATH...] [--range <a>..<b>] [--only <area>] [--strict] [--json]
+mcli scan      [PATH...] [--only <area>] [--strict] [--json]
+mcli remediate [<finding-id>...] [--dry-run] [--json]
+mcli test      [--dry-run] [--json] [-- <runner args>]
+mcli commit    [-m <msg> | -F <file>] [--dry-run] [--json]
+mcli push      [<remote> [<branch>]] [--dry-run] [--json]
+mcli report    [--kind summary|findings|provenance|architecture] [--since <age>] [--json]
+mcli explain   <rule-id|finding-id> [--json]
+```
+
+### Flags
+- `--json` on every verb (G12).
+- `--dry-run` on every verb that changes something (`bootstrap`, `remediate`, `test`, `commit`,
+  `push`): it shows what would happen, writes nothing in the repo, runs no test and no
+  git command that writes, and exits as the real run's checks would. Read-only verbs do not
+  accept it (usage error).
+- `--only` takes a plain area name (for example `security`, `architecture`). `--strict` makes
+  any `degraded` entry fail, for CI.
+
+### Exit codes
+Those of `mcli_cli::exit`; no new values.
+
+| Code | Meaning for a verb |
+|---|---|
+| 0 `OK` | done; nothing blocks. `warn` findings and `degraded` entries are printed |
+| 1 `FAILED` | blocking findings, a failed test run, a refused or failed git step, a `fail_closed` fallback, or `--strict` with `degraded` |
+| 2 `USAGE` | bad arguments |
+| 3 `UNAVAILABLE` | the verb needs the agent, it cannot be reached and no fallback applies |
+
+A git or test runner's own exit code is reported in the output, not passed through.
+
+### JSON
+One envelope in `contracts/`, versioned (G10):
+`{schema, verb, outcome: pass|blocked|error, dry_run, findings[], actions[], degraded[]}`.
+It is printed on stdout for exit 0 and 1 alike.
+
+### Thin adapters
+Each verb parses arguments, calls one use case in `mcli-domain`, and renders the result
+(ADR 0005). No policy, combining or ordering lives in `src/mcli-cli`. New ports, each with a
+real adapter and a test fake: `Vcs` (status, staged content, commit, push), `TestRunner`,
+`Confirm` (terminal). `mcli-domain` spawns no process. Verdicts come through the same path as
+the shim, including the daemon-down behaviour of plan 04, so a verb and a hook agree (G7).
+MCP and IDE frontends call the same use cases.
+
+### `check`, `scan`, `remediate`
+`check` reads staged blobs, not the worktree, so it matches `pre-commit`. `scan` is not on a
+hook deadline, but each file still has one; skipped files appear in `degraded` (G6).
+`remediate` writes a patch only when its `base_sha256` matches the file and the plan 06 checks
+pass; otherwise it reports the finding unpatched. It never stages, commits or changes the index
+(G8). A file fixed after staging needs the user to stage it again.
+
+### `test`
+The runner comes from a fixed table of detected toolchains (`cargo test`, `go test ./...`,
+`pytest`, the `package.json` test script), or from the `Org` or `Local` config layer. A repo
+file or a pack can never supply a command. The command is printed before it runs. Running tests
+runs repo code, exactly as typing the command would.
+
+### `commit` and `push`
+G8 forbids `mcli` committing on the user's behalf. These verbs are the user committing, so:
+
+1. A person starts the verb. It refuses (exit 1) when called from a git hook or shim, when
+   stdin or stderr is not a terminal, or when a known assistant session marker is present
+   (each adapter names its marker).
+2. It shows what will be committed or pushed and asks for confirmation at the terminal. No
+   flag, environment variable, config layer or pack can answer for the user; there is no
+   `--yes`.
+3. They are never MCP tools. No hook, daemon, IDE background task or `mcli` command calls
+   them. The `ai:*:pre` hook denies an assistant's shell call to `mcli commit` or `mcli push`.
+   An assistant the user has authorised uses git under its harness's own permission prompts,
+   where hooks apply.
+4. `commit` commits the index as it is: no `git add`, `-a` or `--amend`. `push` sends the named
+   or configured branch: no force, delete, mirror or tag options.
+5. Neither passes extra arguments to git, sets `core.hooksPath` or uses `--no-verify`. All
+   hooks run. The verb's own `check` is in addition to them, never instead of them.
+6. Anything these verbs cannot express is done with git directly.
+
+`MCLI_BYPASS_REASON` behaves in the verb's `check` as in the hook (plan 08).
+
+### `report`
+Local only; it sends nothing. It labels each source that is missing or stale, and states that
+it records observed actions and is not proof of compliance. `--json` output carries `repo_id`
+and keyed hashes, not paths or identities (G5).
+
+### Packs and plugins
+Packs and plugins **add behaviour to verbs, never verbs**:
+
+| A pack or plugin adds | It shows up in |
+|---|---|
+| rules, each naming its area and concepts | `check`, `scan`, hooks; selected by `--only` |
+| remediation patterns | `remediate`, `pattern inject` |
+| rule wording and sources | `explain` |
+| capabilities and providers (plan 10, 11) | `scan`, `report`, `catalog` |
+
+None can add a top-level command, a subcommand, a shell command or a test runner. New rule
+fields (area, concepts) are a contract change under G10.
+
+## Constraints
+G3, G5, G6, G7, G8, G9, G12, G13, G14, G15. Each run that reads policy or changes something
+records a PROV-O activity with the person or agent responsible; a dry run records that it was
+one. Verbs work with every optional plan absent.
+
+## Test matrix
+| ID | Scenario | Expected | Tier |
+|---|---|---|---|
+| 24-TC-01 | Every verb: `--help`, `--json`, bad flag, `--dry-run` on a read-only verb | documented flags and exit codes | system |
+| 24-TC-02 | Same staged content through `check` and `pre-commit` | same decision and patch bytes | system |
+| 24-TC-03 | Blocking finding with `--json` | exit 1, valid envelope on stdout | integration |
+| 24-TC-04 | Every `--dry-run` | worktree, index, refs and remote byte-identical | integration |
+| 24-TC-05 | `commit`/`push` without a terminal, inside a hook, with an assistant marker | refused, nothing changed | security |
+| 24-TC-06 | `commit` with unstaged and untracked files; rejecting `pre-commit` hook; declined prompt | only the index committed; hook blocks; nothing changed | system |
+| 24-TC-07 | Git arguments captured over all verb inputs, including a branch named like an option | no forbidden option; refused or literal | security |
+| 24-TC-08 | `remediate` on a partially staged or since-edited file; interrupted | unpatched and reported; no half-written file; index untouched | torture |
+| 24-TC-09 | Repo file or pack supplies a test command or a verb | ignored and reported | security |
+| 24-TC-10 | Agent down, both fallback classes; `--strict` with `degraded` | exit 0 with `degraded` / exit 1 | integration |
+| 24-TC-11 | Optional providers absent | `report` and `scan` succeed and name what is missing | smoke |
+| 24-TC-12 | `scan` over a large tree with binary and 10 MiB files | bounded memory; skips listed | torture |
+| 24-TC-13 | `report --json` on canary paths and identities | none appear | security |
+
+## Tasks
+In delivery order. `bootstrap` ships with plan 04, before any of these.
+1. **Frame:** commands return output and an exit code together (today a failure drops stdout),
+   the envelope schema, the shared flags: TC-01, 03.
+2. **`check`** (after 06): TC-02, 10.
+3. **`explain`** (after 06).
+4. **`remediate`** (after 06 task 3): TC-04, 08.
+5. **`commit`, `push`** (after 04): `Vcs` and `Confirm` ports, assistant deny rule: TC-05..07.
+6. **`scan`** (after 07): TC-12.
+7. **`test`**: TC-09.
+8. **`report`** (after 05; gains lineage from 13 and providers from 10-12 as they land):
+   TC-11, 13.
+
+New test files go in `tests/<tier>/` with a `[[test]]` entry.
+Verify: `scripts/verify.sh --tier integration,system,security,torture,smoke`.
+
+## Threats
+| Risk | Mitigation |
+|---|---|
+| An assistant drives a pseudo-terminal and answers the prompt | markers and the pre-tool deny raise the bar; documented as a guardrail, not a security boundary |
+| `check` then `commit` sees a changed index | git hooks evaluate again at commit time |
+| `test` run in an untrusted clone executes its code | command printed first; no commands from repo files or packs; documented |
+| A clean `scan` read as "secure" | output lists the rules and areas that ran and what was skipped |
+| Verb list grows with each feature | fixed count; packs cannot add verbs |
+
+## Done when
+In a clean repo a person can bootstrap, check, remediate, test, commit, push and report; a
+verb and its hook give the same verdict; no path lets an assistant or hook commit or push
+through `mcli`; every dry run leaves no trace in the repo.

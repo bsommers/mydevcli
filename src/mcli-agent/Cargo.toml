@@ -1,0 +1,34 @@
+[package]
+name = "mcli-agent"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+hyper = { version = "1", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"] }
+mcli-contracts = { path = "../mcli-contracts" }
+mcli-core = { path = "../mcli-core" }
+mcli-domain = { path = "../mcli-domain" }
+rustix = { version = "1", features = ["fs", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "agent_socket"
+path = "../../tests/integration/agent_socket.rs"
+
+[[test]]
+name = "agent_auth"
+path = "../../tests/security/agent_auth.rs"
+
+[[test]]
+name = "agent_lifecycle"
+path = "../../tests/stress/agent_lifecycle.rs"
