@@ -8,6 +8,16 @@ AI coding assistants and developers change code faster than review can apply an
 organization's security and design rules. `mcli` is meant to apply those rules where the
 change happens, on the workstation, before it lands, and to keep working offline.
 
+It has two aims, in this order:
+
+1. **[One easy developer experience](developer-experience.md).** Install once, keep working as
+   before, get help only when needed. Tooling, ontology, extensibility and integration stay
+   behind the scenes.
+2. **[An architecture that supports it](architecture.md).** A thin local surface and one agent,
+   with optional parts and upstream services that can be added or dropped.
+
+Both are largely design today; see the status in each.
+
 This rests on the design input in `spec/mcli.md`. No measurements of the problem exist yet.
 
 ## Goals

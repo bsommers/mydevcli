@@ -2,51 +2,136 @@
 
 [← Documentation](README.md)
 
+The system architecture that supports a unified developer experience. The experience itself is
+described in [Developer experience](developer-experience.md): the same checks, patterns and
+explanations in git, AI assistants, IDEs and the terminal. This page shows which part delivers
+each of those.
+
+**Most of it is planned.** "Built" below means the code exists today; a number in brackets is the
+[plan](../plans/README.md#phases) that delivers a planned part. Where a plan and the
+[build specification](../spec/forge_ecosystem_build_specification.md) differ, the plan wins.
+
 ![Architecture](diagrams/architecture.svg)
 
 Solid boxes exist. Dashed boxes are planned, with the plan number.
 
-## Crates
+## What the developer gets, and what delivers it
+
+| The developer gets | Delivered by | Status |
+|---|---|---|
+| One command to wire up git and an assistant, check it, and remove it | `mcli bootstrap`, `doctor`, `uninstall` | planned [04] |
+| The same check on commit, push and assistant edits | shims that call `mcli-agent`; they hold no policy | planned [03, 04] |
+| A fast answer that works offline | rules evaluated locally by the agent from cached signed packs | planned [06, 07] |
+| A proposed fix, not only a refusal | rule engine: Tree-sitter and Wasm rules, unified diffs | planned [06] |
+| Organization rules that stay current but reproducible | signed pack registry, pack composition, `mcli.lock` | planned [07, 18] |
+| Settings changes that apply without a restart | layered config and live reload, `mcli config` | planned [08] |
+| Approved patterns and tools inside the assistant | local MCP server and proxy, capability registry, MCP Forge | planned [09, 10, 19] |
+| Architecture decisions applied to their work | architecture providers (Git ADRs, LeanIX) | planned [11] |
+| Warning of schema drift | scraper/differ adapter and drift hook | planned [12] |
+| "Why is this code like this?" | provenance graph, `mcli lineage` | planned [13] |
+| A second opinion on risky changes, with a bounded wait | escalation to the AICL mediator | planned [15, 20] |
+| Their own numbers, and exactly what would be sent | local event log, `mcli stats`, `mcli telemetry show` | planned [05] |
+| Findings and fixes in the editor | VS Code and JetBrains extensions | planned [23] |
+| Fleet and rule-health views | console API, web UI, telemetry collector | planned [17, 21, 22] |
+
+## One hook, end to end
+
+![Hook flow](diagrams/hook-flow.svg)
+
+This flow is planned [03, 04, 06]; the message shapes exist today in `contracts/`.
+
+- Decision severity is `deny` > `escalate` > `patch` > `allow`.
+- Mode order is `off` < `shadow` < `warn` < `enforce`. `shadow` records and returns `allow`;
+  `warn` returns `allow` with findings; `enforce` returns the computed decision.
+- An unknown value from a newer peer decodes to the strictest one.
+- `pre-commit` never edits files or the index: it blocks and prints the diff.
+
+## The four planes
+
+| Plane | Parts | Role | Status |
+|---|---|---|---|
+| 1. Upstream registries (Go) | pack registry ("Forge"), MCP Forge | publish signed rule and pattern packs; catalog approved MCP servers and broker tokens | planned [18, 19]; loopback mocks built |
+| 2. AICL coordination (Go) | mediator, control plane, architecture providers, telemetry collector, console | judge escalations, push config, aggregate events and lineage, show fleet health | planned [11, 16, 17, 20, 21]; mock mediator built |
+| 3. Workstation agent (Rust) | `mcli-agent`: hook API, rule engine, pack cache and lock, event log, MCP server | make decisions on the developer's machine | planned [03, 05-10, 13-15] |
+| 4. Developer surfaces | `mcli` CLI, git and assistant shims, IDE extensions | what the developer touches | CLI frame built; the rest planned [04, 23] |
+
+The workstation plane runs without planes 1 and 2. They are optional services added around it
+and, apart from an explicit escalation, no hook decision waits on them. The console web UI [22]
+is TypeScript and replaceable behind its API.
+
+## Interfaces
+
+The contracts for these are defined in plan [02](../plans/02-contracts.md) unless noted. A
+defined contract does not mean a running implementation.
+
+| ID | Between | Form | Implemented by |
+|---|---|---|---|
+| IF-01 | pattern repos → registry | `mcli-pack.yaml`, signed bundle | planned [07, 12, 18] |
+| IF-02 | registry → agent | OCI or HTTPS bundle fetch | planned [07, 18] |
+| IF-03 | MCP Forge → agent | MCP over streamable HTTP | planned [09, 19] |
+| IF-04 | agent ↔ mediator | gRPC `mcli.mediation.v1` | planned [15, 20] |
+| IF-05 | agent → collector | OTLP and PROV-O JSON-LD | planned [05, 13, 21] |
+| IF-06 | shims and extensions ↔ agent | HTTP/1.1 and JSON on a Unix socket | planned [03] |
+| IF-07 | assistants and IDEs ↔ agent | MCP, stdio or loopback HTTP | planned [09] |
+| IF-08 | agent/mediator ↔ EA system | `mcli.ea.v1` provider (defined in plan 11) | planned [11] |
+| IF-09 | anyone → component health | `ComponentHealthReport` | planned [03, 05] |
+| IF-10 | console → fleet backend | REST (defined in plan 22) | planned [17, 21, 22] |
+| IF-11 | management node → agent | gRPC delta discovery `mcli.fds.v1` | planned [16] |
+
+## Key guarantees
+
+These bind every plan ([global constraints](../plans/README.md#global-constraints)). They are
+requirements on the design; most cannot be observed until the parts that carry them exist.
+
+- **Offline first.** No decision waits on the network, except an explicit escalation, which has
+  a deadline and a fallback.
+- **Fast.** Target: warm `allow` under 10 ms at p95 for a file up to 200 KiB, with a 50 ms hard
+  deadline per local evaluation. Not yet measured.
+- **Tighten only.** No repo file, local override, environment variable or agent-reachable API
+  can loosen a signed organization rule.
+- **Verify before load.** Unsigned or badly signed packs and config are never applied.
+- **No source leaves the machine** in telemetry, lineage or escalation: no code, prompts, diffs,
+  absolute paths or raw identities.
+- **Never silent.** Skipped checks, fallbacks and dropped events are reported and counted.
+- **Deterministic.** Same inputs, packs and config give the same decisions and patches.
+- **Git safety.** The index is never modified, nothing is committed for you, and existing hooks
+  keep running.
+- **Optional stays optional.** Core crates do not depend on optional ones.
+
+The socket permissions and peer check do not separate processes running as the same user,
+including an AI agent. The protection there is that the API cannot loosen policy.
+
+## What is built today
 
 | Crate | Holds | Depends on |
 |---|---|---|
 | `mcli-core` | `Decision`, `Mode`, errors, state layout | `rustix` |
-| `mcli-cli` | the `mcli` binary | core |
+| `mcli-cli` | the `mcli` binary (`mcli paths`) | core |
 | `mcli-contracts` | types, schema validation, generated gRPC, compatibility check | core |
 | `mcli-mocks` | `mcli-mock` | contracts |
 | `mcli-conformance` | `mcli-conformance` | contracts |
 
 `mcli-core` has no async runtime and no network dependency.
 
-## Execution today
-
-`mcli` parses arguments, resolves `McliHome` and prints. Logs go to stderr, data to stdout.
-`mcli-conformance` reads a bounded file and validates it:
+**Execution.** `mcli` parses arguments, resolves `McliHome` and prints. Logs go to stderr, data
+to stdout. `mcli-conformance` reads a bounded file and validates it:
 
 ![Validation](diagrams/document-validation.svg)
 
-## Planned hook flow
-
-![Hook flow](diagrams/hook-flow.svg)
-
-Severity order is `deny` > `escalate` > `patch` > `allow`; mode order is
-`off` < `shadow` < `warn` < `enforce`. An unknown value from a newer peer decodes to the
-strictest one.
-
-## Storage
+**Storage.** The layout is defined and permission-checked in `mcli-core`; no command creates it
+yet.
 
 ```
 ~/.mcli/                 $MCLI_HOME
-├── run/mcli.sock        0700 directory; socket planned (03)
+├── run/mcli.sock        0700 directory; socket 0600, planned (03)
 ├── cache/mcli.db        planned (07)
 ├── telemetry/wal.db     planned (05)
 └── bootstrap.yaml       planned (16)
 ```
 
-The layout is defined and permission-checked in `mcli-core`; no command creates it yet.
+**Networking.** `mcli` and `mcli-conformance` open no connections. `mcli-mock` listens on
+loopback: HTTP for the registry and MCP Forge, gRPC for the mediator. See
+[mocks and conformance](mocks-and-conformance.md) and [contracts](contracts.md).
 
-## Networking
-
-`mcli` and `mcli-conformance` open no connections. `mcli-mock` listens on loopback: HTTP for
-the registry and MCP Forge, gRPC for the mediator. The planned interfaces IF-01 to IF-11 are
-listed in [the plan](../plans/README.md#interfaces).
+Languages are recorded in [ADR 0001](adr/0001-languages.md): Rust on the workstation, Go for
+server APIs (recommended, not yet confirmed), TypeScript and Kotlin for the web and IDE clients.

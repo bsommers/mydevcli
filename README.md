@@ -1,27 +1,47 @@
 <p align="center"><img src="docs/assets/banner.svg" alt="mcli" width="100%"></p>
 
-# mydevcli
+# mcli
 
-A local-first developer tool that will apply signed security and pattern packs to git and AI
-coding assistant actions: a `mcli` CLI and a `mcli-agent` daemon, with optional upstream
-services.
+**`mcli` is meant to be easy: install it once, keep working as you do now, and hear from it only
+when something needs you.**
 
-**Status: early.** Plans 01 (base) and 02 (contracts) of 20 are built. There is **no daemon,
-hook or rule engine yet**, so nothing is checked or blocked today.
+> **Status: early. That experience is planned, not built.** Nothing is checked or blocked today.
 
-## What works today
+## The short version
 
-- `mcli paths`: shows where mcli will keep its state.
-- Versioned contracts (JSON Schema, OpenAPI, protobuf) with a golden-path example.
-- `mcli-conformance`: checks packs, capability manifests and telemetry events.
-- `mcli-mock`: stand-in registry, MCP Forge and mediator with fault injection.
+- **Install once** (planned). One setup step connects git and your AI assistant, and one step
+  removes it.
+- **Keep working** (planned). Same editor, same git commands, same assistant. A clean change
+  passes without a word.
+- **Help when needed** (planned). A problem gets a plain reason and, where possible, a fix as a
+  diff. A commit is blocked, never edited for you.
 
-![Architecture: built and planned parts](docs/diagrams/architecture.svg)
+**What you should never have to think about:** fetching and verifying rules, keeping them
+current, wiring up tools, ontologies, audit history, or which upstream service is involved. It
+runs behind `mcli`, and your local checks are designed to work offline.
+
+![The planned developer experience](docs/diagrams/developer-experience.svg)
+
+More: [the developer experience](docs/developer-experience.md).
+
+## Status
+
+| | |
+|---|---|
+| Works today | `mcli paths`, versioned contracts, `mcli-conformance` (pack and message shape checks, no signatures), `mcli-mock` (stand-in services) |
+| Planned | setup, agent, git and assistant hooks, rule engine, signed packs, everything above |
+| Progress | plans 01 and 02 of 23 are built; see the [build plan](plans/README.md) |
+
+## How it is put together
+
+![Architecture](docs/diagrams/architecture.svg)
+
+Built and planned parts are explained in [Architecture](docs/architecture.md).
 
 ## Getting Started
 
-Needs Linux or macOS, [rustup](https://rustup.rs) (the toolchain is pinned in
-`rust-toolchain.toml`) and a C linker.
+This builds what exists today. Needs Linux or macOS, [rustup](https://rustup.rs) (the toolchain
+is pinned in `rust-toolchain.toml`) and a C linker.
 
 ```bash
 git clone https://github.com/bsommers/mydevcli && cd mydevcli
@@ -29,28 +49,16 @@ scripts/verify.sh --quick
 cargo run -q -p mcli-cli -- paths
 ```
 
-Full steps: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
-
-## Commands
-
-| Command | Does |
-|---|---|
-| `mcli paths [--json]` | show the state layout |
-| `mcli-conformance [--json] validate-pack <dir>` | check a pack directory |
-| `mcli-conformance [--json] validate-plugin <file>` | check a capability manifest |
-| `mcli-conformance [--json] validate-telemetry <file>` | check a telemetry event |
-| `mcli-mock <mediator\|registry\|mcp-forge> [--listen --fault --delay-ms]` | run a stand-in service |
-
-Flags, environment and exit codes: [docs/running.md](docs/running.md).
+Full steps: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Commands, flags and exit codes:
+[docs/running.md](docs/running.md).
 
 ## Documentation
 
 | Read | For |
 |---|---|
-| [Documentation hub](docs/README.md) | everything, in reading order |
-| [Examples](docs/examples.md) | recipes with real output |
-| [User guide](docs/user-guide.md) | tasks, reference, troubleshooting |
-| [Architecture](docs/architecture.md) | crates, data flow, limits |
+| [Developer experience](docs/developer-experience.md) | what using `mcli` should feel like |
+| [Architecture](docs/architecture.md) | the system that supports it |
+| [Documentation hub](docs/README.md) | reference, examples, user guide, decisions |
 | [Build plan](plans/README.md) | what comes next |
 
 ## License
