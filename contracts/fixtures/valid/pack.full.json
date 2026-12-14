@@ -19,7 +19,12 @@
       "bypassable": false,
       "downgradable": false,
       "on_unavailable": "fail_closed",
-      "escalate": false
+      "escalate": false,
+      "triggers": [
+        "PreToolUse",
+        "git:pre-commit"
+      ],
+      "remediation_pattern": "db/parameterized-query"
     }
   ],
   "patterns": [
@@ -27,7 +32,27 @@
       "id": "payments/create-refund-handler",
       "version": "2.1.0",
       "params": "params.json",
-      "files": "template/"
+      "files": "template/",
+      "provides": [
+        "refund-handler"
+      ]
+    }
+  ],
+  "targeting": {
+    "languages": [
+      "typescript",
+      "go"
+    ],
+    "tags": [
+      "payments"
+    ]
+  },
+  "mcp_bindings": [
+    {
+      "server_id": "mcp-forge/threat-model-advisor",
+      "auto_attach_when": [
+        "api-route-created"
+      ]
     }
   ]
 }

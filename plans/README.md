@@ -1,7 +1,9 @@
 # Build plan: mcli / mcli-agent
 
-Refined from `spec/mcli.md`. Where a plan and the spec disagree, the plan wins; the
-differences are listed under **Spec corrections**.
+Refined from `spec/forge_ecosystem_build_specification.md` (version 1.0.0), which consolidates the
+earlier export `spec/mcli.md`; the build specification wins between the two. Where a plan and a
+spec disagree, the plan wins; the differences are listed under **Spec corrections**. The
+specification's "TIP" is what the plans call AICL.
 
 ## Goal
 
@@ -36,6 +38,9 @@ produces the first baseline; until then every latency figure here is a target.
 | [18-registry-service](18-registry-service.md) | Forge pack registry (Go) | 02, 07 | server | Q2 |
 | [19-mcp-forge-gateway](19-mcp-forge-gateway.md) | MCP Forge catalog and token broker (Go) | 02, 09 | server | Q2 |
 | [20-mediator-service](20-mediator-service.md) | AICL mediator (Go) | 02, 15 | server | Q4 |
+| [21-telemetry-collector](21-telemetry-collector.md) | OTel collector, event and lineage store (Go) | 02, 05, 13 | server | Q1-Q3 |
+| [22-console-web-ui](22-console-web-ui.md) | web console UI (React) | 17 or its mock | optional | Q3-Q4 |
+| [23-ide-extensions](23-ide-extensions.md) | VS Code and JetBrains extensions | 06, 09 | optional | Q3-Q4 |
 
 **Critical path:** 01 → 02 → 03 → (04 and 05 in parallel) → 06 → 07 → 08 → 09. After 02, the
 server side of 11, 12, 15 and 16 can be built in parallel against the mocks.
@@ -48,7 +53,8 @@ workstation runs without them. Numbers are identifiers in dependency order, not 
 ## Languages
 
 Rust for everything on the workstation (CLI, daemon, hook path, engine, local socket API,
-conformance). Go for server APIs (18, 19, 20, the server parts of 16 and 17). Protos and JSON
+conformance). Go for server APIs (18, 19, 20, 21, the server parts of 11, 16 and 17).
+TypeScript for the web console and the VS Code extension, Kotlin for the JetBrains plugin. Protos and JSON
 schemas in `contracts/` are the only shared source. See `docs/adr/0001-languages.md`.
 
 ## Interfaces
@@ -59,12 +65,12 @@ schemas in `contracts/` are the only shared source. See `docs/adr/0001-languages
 | IF-02 | registry → agent | OCI or HTTPS bundle fetch | 02 | 07 |
 | IF-03 | MCP Forge → agent | MCP over streamable HTTP | 02 | 09 |
 | IF-04 | agent ↔ mediator | gRPC `mcli.mediation.v1` | 02 | 15 |
-| IF-05 | agent → collector | OTLP and PROV-O JSON-LD | 02 | 05, 13 |
+| IF-05 | agent → collector | OTLP and PROV-O JSON-LD | 02 | 05, 13, 21 |
 | IF-06 | shims ↔ agent | HTTP/1.1 and JSON on a Unix socket | 02 | 03 |
 | IF-07 | assistants/IDEs ↔ agent | MCP, stdio or loopback HTTP | 02 | 09 |
-| IF-08 | agent/mediator ↔ EA system | `mcli.ea.v1` provider | 02 | 11 |
+| IF-08 | agent/mediator ↔ EA system | `mcli.ea.v1` provider | 11 | 11 |
 | IF-09 | anyone → component health | `ComponentHealthReport` | 02 | 03, 05 |
-| IF-10 | console → fleet backend | REST | 02 | 17 |
+| IF-10 | console → fleet backend | REST | 22 | 17, 21, 22 |
 | IF-11 | management node → agent | gRPC delta discovery `mcli.fds.v1` | 02 | 16 |
 
 ## Global constraints
@@ -91,6 +97,8 @@ Every task in every plan must keep these.
 - **G10 Versioned contracts.** Additive change within `v1`; anything else is a new version.
 - **G11 Instrumented.** Each component ships its health report and `mcli.*` metrics in the
   same task that adds it. Health from plan 03 on; metrics from plan 05 on.
+
+- **G12 Scriptable.** Every `mcli` command that prints results accepts `--json`.
 
 ## Shared definitions
 
@@ -123,12 +131,38 @@ Every task in every plan must keep these.
 | D14 | Daemon-down behavior only says "auto-start" | Per-rule-class fail policy, readable without the daemon |
 | D15 | Floating control updates versus a pinned lock | Lock records every resolved digest; no silent downgrade |
 | D16 | "Byte-identical" signed snapshots across nodes | Compare content digests; signatures may differ |
+| D17 | Names `forge`, `forge-agent`, `forge.lock`, `forge.*` | `mcli`, `mcli-agent`, `mcli.lock`, `mcli.*`; "Forge" and "MCP Forge" name the registry services |
+| D18 | Violations patched in place at `pre-commit` | Block and print the diff (G8) |
+| D19 | EA translation layer is server side, but plans had the LeanIX adapter in the agent | Follow the spec: adapter and routing in a Go service (plan 11) |
+| D20 | No component collects telemetry or stores lineage | Plan 21, OpenTelemetry by default |
+| D21 | Web console and IDE extensions named, not specified | Plans 22 and 23 |
+| D22 | "Multi-agent orchestrator" and "enterprise service graph" undefined | One pluggable reviewer (plan 20) until an owner defines more |
+| D23 | Consensus store given as Raft or etcd | PostgreSQL behind `StateStore` (plan 16) |
+
+## Team workstreams
+
+The spec's ten teams, mapped to plans.
+
+| Team | Plans |
+|---|---|
+| 1 Core edge | 01, 03, 04, 08 |
+| 2 Supply chain and pinning | 07, 18 |
+| 3 AST and security controls | 06 |
+| 4 MCP Forge | 09, 19 |
+| 5 Semantic and ontology | 14 |
+| 6 Scraper and drift | 12 |
+| 7 Mediation and configuration | 11, 15, 16, 20 |
+| 8 Provenance and telemetry | 05, 13, 21 |
+| 9 Domain patterns | packs for 07 (no core plan) |
+| 10 DevEx, CLI and console | 10, 17, 22, 23 |
 
 ## Decisions
 
 Confirmed 2026-12-13: the product is `mcli` ("Forge" and "MCP Forge" remain the names of the
 two registry services); this repo builds both workstation and server sides; the existing
-scraper is Go and Python.
+scraper is Go and Python. Approved 2026-12-13: the reconciliation with the build specification
+(D17-D23); plan the console UI and IDE extensions; keep PostgreSQL; no team has built against
+the spec's `forge.tip.v1` messages.
 
 | # | Open question | Assumed | Needed by |
 |---|---|---|---|
@@ -136,7 +170,6 @@ scraper is Go and Python.
 | O3 | Windows support in the first release? | Linux and macOS only | 03 |
 | O4 | Where is the scraper, and what lineage format does it emit? | unknown | 12 |
 | O5 | Which assistants must the first shims cover? | Claude Code, then others | 04 |
-| O7 | Consensus store for multi-node | PostgreSQL | 16 |
 
 ## Working a phase
 

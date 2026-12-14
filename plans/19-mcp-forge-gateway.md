@@ -11,6 +11,10 @@ A Go service holding the catalog of vetted MCP servers and issuing short-lived c
 - `POST /v1/tokens {server_id}`: user OIDC in, scoped token out, lifetime 1 h or less.
 - Layout `server/mcpforge`.
 
+The gateway also applies per-server, per-developer rate limits, and runs any server it hosts in
+a sandbox with no network or filesystem access beyond its catalog entry. Both need tests before
+the plan is done: over-limit calls are refused and audited; a sandbox escape attempt fails.
+
 ## Constraints
 G3, G5, G11. The gateway never stores a user's upstream secret in logs or the catalog.
 

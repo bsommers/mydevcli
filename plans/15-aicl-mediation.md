@@ -2,6 +2,8 @@
 
 **Depends:** 05, 06 · **Class:** optional · **Interfaces:** IF-04
 
+The build specification calls this layer TIP.
+
 ## Goal
 Rules marked `escalate` send a scrubbed summary to a mediator, wait at most 2 s, and fall back
 predictably.

@@ -39,5 +39,21 @@ pub(crate) fn check(pack: &Value) -> Vec<Fault> {
             }
         }
     }
+    let mut servers = HashSet::new();
+    for (i, binding) in pack["mcp_bindings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        if let Some(id) = binding["server_id"].as_str() {
+            if !servers.insert(id) {
+                faults.push(Fault::new(
+                    format!("/mcp_bindings/{i}/server_id"),
+                    format!("duplicate server {id:?}"),
+                ));
+            }
+        }
+    }
     faults
 }

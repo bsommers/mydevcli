@@ -33,9 +33,18 @@ rules:
     severity: high
     default_mode: enforce
     on_unavailable: fail_closed
+    triggers: [PreToolUse, "git:pre-commit"]   # omit to run on every hook
+    remediation_pattern: db/find-by-id
+targeting: { languages: [typescript], tags: [payments] }
+mcp_bindings:
+  - server_id: mcp-forge/threat-model-advisor
+    auto_attach_when: [api-route-created]
 ```
+
+A pattern may also list what it `provides`. These fields are validated today; nothing acts on
+them until plans 06, 07 and 09.
 
 ## Not fixed yet
 
 The `v1` contracts count as alpha until plan 07 passes the golden path. Signing and bundle
-formats belong to plan 07; EA (IF-08) to plan 11; console API (IF-10) to plan 17.
+formats belong to plan 07; EA (IF-08) to plan 11; console API (IF-10) to plan 22.

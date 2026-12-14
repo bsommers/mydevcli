@@ -1,6 +1,6 @@
 # 17: Console, rule health, release
 
-**Depends:** 05, 16 (local console needs only 05) · **Class:** optional · **Interfaces:** IF-10
+**Depends:** 05, 16, 21 (local console needs only 05) · **Class:** optional · **Interfaces:** IF-10
 
 ## Goal
 Fleet and local visibility, a guarded rule-health breaker, and installable releases.
@@ -14,6 +14,13 @@ The aggregation API and breaker are Go (`server/console`); the local console is 
   `/v1/lineage/*`, with a one-time token and `Host`/`Origin` checks.
 - `pub fn breaker(stats: &RuleStats, policy: &BreakerPolicy) -> Option<ModeProposal>;` uses
   bypass rate and p95 with a minimum sample and distinct-developer count.
+
+The web user interface is plan 22; this plan serves the API and, locally, plan 22's bundle.
+Fleet data comes from plan 21's store. API responses: p95 under 250 ms.
+
+Breaker defaults, all configurable: bypass or revert rate over 15%, or p95 latency over 50 ms.
+A revert is an applied patch whose change is undone in a later evaluation of the same file.
+Releases include signed self-update of the agent, verified before it replaces the binary.
 
 ## Constraints
 G3, G5, G10. The breaker acts only on `downgradable` rules; for others it raises an alert for

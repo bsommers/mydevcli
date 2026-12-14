@@ -15,5 +15,7 @@ rules:
     bypassable: false
     downgradable: false
     on_unavailable: fail_closed
+    triggers: [PreToolUse, PostToolUse, "git:pre-commit"]
+    remediation_pattern: db/find-by-id
 patterns:
   - { id: db/find-by-id, version: 1.0.0, params: patterns/find-user/params.json, files: patterns/find-user/template }

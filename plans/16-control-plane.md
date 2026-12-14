@@ -16,7 +16,7 @@ written as a Rust signature for brevity and is implemented as a Go interface.
   removals in reverse.
 - `pub trait StateStore { fn head(&self) -> Rev; fn cas(&self, base: Rev, change: Change) ->
   Result<Rev, Conflict>; fn watch(&self, from: Rev) -> Stream<Rev>; }` in-memory and
-  PostgreSQL.
+  PostgreSQL (decided, D23).
 - REST: `PATCH /v1/config/resources/{kind}/{name}` with `If-Match`.
 - `snapshot(rev, node_profile) -> Snapshot` is pure; nodes compare content digests.
 - Agent: the stream is a `ConfigSource` filling the `Org` layer; last good persisted.

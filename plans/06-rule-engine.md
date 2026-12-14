@@ -22,6 +22,9 @@ Languages at first: TypeScript, Python, Go.
 `pre-commit` never applies a patch: it blocks, prints the diff and the command
 `mcli patch apply <id>`. `PostToolUse` returns the diff to the assistant.
 
+A rule runs only for the hooks in its `triggers` (all of them when empty). A finding names the
+rule's `remediation_pattern` when it has one.
+
 ## Constraints
 G2, G7, G8. A patch is emitted only if it applies to `base_sha256`, re-parses without new
 syntax errors, and re-running the rule on the result finds nothing. Otherwise return the

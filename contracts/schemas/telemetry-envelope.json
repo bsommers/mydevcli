@@ -46,7 +46,8 @@
         "sync.completed",
         "config.applied",
         "config.rejected",
-        "capability.changed"
+        "capability.changed",
+        "mcp.tool_invoked"
       ]
     },
     "actor": {

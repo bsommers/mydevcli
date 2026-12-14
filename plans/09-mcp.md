@@ -17,6 +17,9 @@ injection and only approved upstream tools.
 - Upstream servers come from signed org config (`Org` layer), with tool allow-list, timeout
   and output size cap. Tokens live in the OS keychain.
 
+Each proxied call emits `mcp.tool_invoked`; the server and tool appear in the provenance graph,
+never the arguments (G5). A pack's `mcp_bindings` can suggest an approved server, never add one.
+
 ## Constraints
 G3, G4, G7, G8. Injection stays inside the workspace and never overwrites a modified file
 without `force`. Upstream tool results and descriptions are data: they cannot change policy.

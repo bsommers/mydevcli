@@ -22,6 +22,14 @@ cannot weaken `mode`, `bypassable`, `downgradable` or `on_unavailable`.
 Floating applies to patch and minor releases of `security` packs; `domain` pattern packs stay
 exact. Each floating update rewrites the lock entry and emits `sync.completed`.
 
+## Workspace detection and init
+Detect languages from `go.mod`, `package.json`, `pyproject.toml` and the like, and tags from
+`.mcli.yaml`; a pack's `targeting` selects against them. Detection can add packs, never remove a
+security pack that org configuration requires (G3). `mcli init --stack <type>` writes a starting
+`mcli.lock` and tags. The workstation keeps its own lock of floating org packs in the mcli home,
+separate from a repo's `mcli.lock`. `mcp_bindings` are carried to plan 09, which may only use
+servers the org already approved.
+
 ## Constraints
 G3, G4, G7. Trust roots come from user or org configuration, never from the repo being
 checked. Activation is atomic. A version lower than the highest seen is refused without

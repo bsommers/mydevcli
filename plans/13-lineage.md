@@ -17,6 +17,9 @@ or changed it.
   lineage must not.
 - Commit linking: a `post-commit` shim records commit id to file hashes.
 
+An assistant acting for a developer is recorded with `prov:actedOnBehalfOf`, which joins the
+relations above.
+
 ## Constraints
 G5, G7. Paths are stored locally only; exported graphs carry keyed hashes. Retention is
 configurable and pruning is reported.

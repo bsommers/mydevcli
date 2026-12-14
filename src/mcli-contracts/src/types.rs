@@ -75,6 +75,7 @@ wire_enum!(EventType as event_type {
     PatternInjected = "pattern.injected", EscalationTriggered = "escalation.triggered",
     SyncCompleted = "sync.completed", ConfigApplied = "config.applied",
     ConfigRejected = "config.rejected", CapabilityChanged = "capability.changed",
+    McpToolInvoked = "mcp.tool_invoked",
 });
 
 wire_enum!(CapabilityKind as capability_kind {
@@ -225,6 +226,26 @@ pub struct Pack {
     pub rules: Vec<Rule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub patterns: Vec<Pattern>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub targeting: Option<Targeting>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_bindings: Vec<McpBinding>,
+}
+
+/// Which workspaces a pack applies to; an empty list does not restrict.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Targeting {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpBinding {
+    pub server_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auto_attach_when: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -245,6 +266,11 @@ pub struct Rule {
     pub on_unavailable: OnUnavailable,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub escalate: Option<bool>,
+    /// Hooks that run this rule; empty means all of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<Trigger>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remediation_pattern: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -254,6 +280,8 @@ pub struct Pattern {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<String>,
     pub files: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provides: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

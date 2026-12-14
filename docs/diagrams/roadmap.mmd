@@ -6,5 +6,9 @@ flowchart LR
   p07 --> p18["18 registry"]
   p09 --> p19["19 MCP Forge"]
   p02 --> p20["20 mediator"]
+  p02 --> p21["21 telemetry collector"]
+  p05 & p13["13 lineage"] --> p21
+  p21 --> p17["17 console API"] --> p22["22 web UI"]
+  p06 & p09 --> p23["23 IDE extensions"]
   classDef done fill:#d9f2d9,stroke:#2e7d32
   class p01,p02 done

@@ -28,6 +28,12 @@ unreachable): per workspace class, `warn` or `fail_closed`.
 Daemon down: try to start it, wait up to 200 ms, retry once, then apply the fallback and say
 so on stderr.
 
+## Later surfaces
+After Claude Code: Cursor, Gemini CLI and Windsurf, one adapter each (O5 sets the order). Map each
+assistant's before-MCP-call event to `PreToolUse` with a `tool_call` payload. A stop or
+end-of-session event needs a new IF-06 trigger: add it as a contract change, test-first, with the
+first adapter that has one. Verify each assistant offers these events before writing its adapter.
+
 ## Constraints
 G2 (includes shim process start), G3, G6, G8. Bootstrap merges into assistant settings and
 never replaces the file. Verify each assistant's hook format against its current

@@ -22,6 +22,12 @@ priority number wins; `strictest_wins` on conflicting verdicts; `shadow` provide
 and compared, never used.
 MCP: `mcli_check_ea_alignment`; resource `mcli://ea/radar-constraints`.
 
+## Where each part runs
+The agent holds the `EaProvider` interface, the Git ADR provider, the cache and a remote provider
+that speaks `mcli.ea.v1`. The LeanIX adapter and provider routing run in a Go service
+(`server/ea`); no workstation holds LeanIX credentials or sees its vocabulary (D19). The server
+part adds `contracts/proto/mcli/ea/v1/provider.proto` and an EA mock.
+
 ## Constraints
 G1, G5, G9. Hooks read only the cached projection. Stale data is labelled with its age.
 `unknown` never blocks. `emit_attestation` sends data outward, so it is off until the org
@@ -42,7 +48,7 @@ enables it.
 1. **Interface, router, cache** (`src/mcli-ea`): TC-02, 03, 04, 05.
 2. **Git ADR provider** (Markdown with front matter): TC-01.
 3. **MCP tools and rejected-technology hook** (starts `shadow`).
-4. **LeanIX adapter:** first write `docs/ea-leanix-mapping.md` from the real tenant's schema.
+4. **LeanIX adapter** (in `server/ea`, behind the proto and mock above): first write `docs/ea-leanix-mapping.md` from the real tenant's schema.
    The spec's field names (Fact Sheet types, `TechnicalFit`, lifecycle) are unverified. Test
    against recorded, sanitized responses: TC-01, 06, 07.
 

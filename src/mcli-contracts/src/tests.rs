@@ -158,3 +158,14 @@ fn unknown_mediation_verdicts_deny() {
     }
     assert_eq!(mediation_decision(1), mcli_core::Decision::Allow);
 }
+
+#[test]
+fn an_mcp_tool_call_is_a_telemetry_event() {
+    let e: EventType = serde_json::from_str("\"mcp.tool_invoked\"").unwrap();
+    assert_eq!(e, EventType::McpToolInvoked);
+    let bytes = &fixtures("valid", Kind::Telemetry)[0].1;
+    let mut v: Value = serde_json::from_slice(bytes).unwrap();
+    v["event_type"] = "mcp.tool_invoked".into();
+    v.as_object_mut().unwrap().remove("metrics");
+    parse(Kind::Telemetry, &serde_json::to_vec(&v).unwrap()).unwrap();
+}
