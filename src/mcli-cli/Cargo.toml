@@ -45,12 +45,32 @@ path = "../../tests/perf/hook_latency.rs"
 name = "telemetry_cli"
 path = "../../tests/system/telemetry_cli.rs"
 
+[[test]]
+name = "ontology_cli"
+path = "../../tests/integration/ontology_cli.rs"
+
+[[test]]
+name = "ontology_config"
+path = "../../tests/security/ontology_config.rs"
+
+[[test]]
+name = "packs_cli"
+path = "../../tests/integration/packs_cli.rs"
+
+[[test]]
+name = "patch_apply"
+path = "../../tests/security/patch_apply.rs"
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 mcli-contracts = { path = "../mcli-contracts" }
 mcli-agent = { path = "../mcli-agent" }
 mcli-core = { path = "../mcli-core" }
 mcli-domain = { path = "../mcli-domain" }
+mcli-engine = { path = "../mcli-engine" }
+mcli-packs = { path = "../mcli-packs" }
+rustix = { version = "1", features = ["process"] }
+mcli-ontology = { path = "../mcli-ontology" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"

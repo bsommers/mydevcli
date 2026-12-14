@@ -1,0 +1,1303 @@
+{
+  "schemaVersion": "stack-1.0.0",
+  "stack": {
+    "id": "hospitality-it-security-4tier",
+    "title": "Hospitality, Smart Building IoT & Cybersecurity 4-Tier Ontology",
+    "tier1Foundation": {
+      "id": "bfo-core",
+      "name": "BFO Core Upper Ontology",
+      "tier": 1,
+      "description": "Basic Formal Ontology (ISO/IEC 21838-2) root taxonomy separating material hardware, information artifacts, roles, processes, and temporal regions.",
+      "graphs": [
+        {
+          "id": "bfo-core",
+          "label": "BFO Core Upper Ontology",
+          "tier": 1,
+          "domain": "foundation",
+          "colorToken": "tier-1",
+          "description": "Basic Formal Ontology (ISO/IEC 21838-2) root taxonomy separating material hardware, information artifacts, roles, processes, and temporal regions."
+        }
+      ],
+      "nodes": [
+        {
+          "id": "bfo:Continuant",
+          "uri": "https://example.org/ontology/bfo/Continuant",
+          "label": "Continuant",
+          "tier": 1,
+          "graphId": "bfo-core",
+          "kind": "class",
+          "description": "Entity that persists identically through time while maintaining its identity.",
+          "properties": {
+            "standard": "ISO/IEC 21838-2",
+            "category": "root"
+          },
+          "sourceRef": "01_bfo_core.ttl"
+        },
+        {
+          "id": "bfo:MaterialEntity",
+          "uri": "https://example.org/ontology/bfo/MaterialEntity",
+          "label": "MaterialEntity",
+          "tier": 1,
+          "graphId": "bfo-core",
+          "kind": "class",
+          "description": "Independent continuant with physical matter such as rooms, people, locks, and servers.",
+          "properties": {
+            "standard": "ISO/IEC 21838-2",
+            "physical": true
+          },
+          "sourceRef": "01_bfo_core.ttl"
+        },
+        {
+          "id": "bfo:GenericallyDependentContinuant",
+          "uri": "https://example.org/ontology/bfo/GenericallyDependentContinuant",
+          "label": "GenericallyDependentContinuant",
+          "tier": 1,
+          "graphId": "bfo-core",
+          "kind": "class",
+          "description": "Continuant that can be copied or migrated across physical bearers.",
+          "properties": {
+            "standard": "ISO/IEC 21838-2",
+            "copyable": true
+          },
+          "sourceRef": "01_bfo_core.ttl"
+        },
+        {
+          "id": "bfo:InformationContentEntity",
+          "uri": "https://example.org/ontology/bfo/InformationContentEntity",
+          "label": "InformationContentEntity",
+          "tier": 1,
+          "graphId": "bfo-core",
+          "kind": "class",
+          "description": "Digital artifacts, tokens, reservation records, VLAN configurations, and audit logs.",
+          "properties": {
+            "standard": "ISO/IEC 21838-2",
+            "digitalArtifact": true
+          },
+          "sourceRef": "01_bfo_core.ttl"
+        },
+        {
+          "id": "bfo:Role",
+          "uri": "https://example.org/ontology/bfo/Role",
+          "label": "Role",
+          "tier": 1,
+          "graphId": "bfo-core",
+          "kind": "class",
+          "description": "Specifically dependent continuant realized in social or operational contexts (e.g., Guest role).",
+          "properties": {
+            "standard": "ISO/IEC 21838-2",
+            "realizable": true
+          },
+          "sourceRef": "01_bfo_core.ttl"
+        },
+        {
+          "id": "bfo:Process",
+          "uri": "https://example.org/ontology/bfo/Process",
+          "label": "Process",
+          "tier": 1,
+          "graphId": "bfo-core",
+          "kind": "class",
+          "description": "Occurrent unfolding over time such as check-in, authentication, or data purge.",
+          "properties": {
+            "standard": "ISO/IEC 21838-2",
+            "occurrent": true
+          },
+          "sourceRef": "01_bfo_core.ttl"
+        },
+        {
+          "id": "bfo:TemporalRegion",
+          "uri": "https://example.org/ontology/bfo/TemporalRegion",
+          "label": "TemporalRegion",
+          "tier": 1,
+          "graphId": "bfo-core",
+          "kind": "class",
+          "description": "Occurrent representing time intervals and timestamps governing reservations.",
+          "properties": {
+            "standard": "ISO/IEC 21838-2",
+            "occurrent": true
+          },
+          "sourceRef": "01_bfo_core.ttl"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-bfo-material-continuant",
+          "source": "bfo:MaterialEntity",
+          "target": "bfo:Continuant",
+          "predicate": "rdfs:subClassOf",
+          "label": "subClassOf",
+          "directed": true
+        },
+        {
+          "id": "e-bfo-gdc-continuant",
+          "source": "bfo:GenericallyDependentContinuant",
+          "target": "bfo:Continuant",
+          "predicate": "rdfs:subClassOf",
+          "label": "subClassOf",
+          "directed": true
+        },
+        {
+          "id": "e-bfo-ice-gdc",
+          "source": "bfo:InformationContentEntity",
+          "target": "bfo:GenericallyDependentContinuant",
+          "predicate": "rdfs:subClassOf",
+          "label": "subClassOf",
+          "directed": true
+        },
+        {
+          "id": "e-bfo-role-continuant",
+          "source": "bfo:Role",
+          "target": "bfo:Continuant",
+          "predicate": "rdfs:subClassOf",
+          "label": "subClassOf",
+          "directed": true
+        }
+      ]
+    },
+    "tier2Middle": [
+      {
+        "id": "cco-bridge",
+        "name": "CCO Enterprise & Security Bridge",
+        "tier": 2,
+        "description": "Common Core Ontologies mapping cross-industry enterprise agents, facilities, IT infrastructure, and cybersecurity governance.",
+        "graphs": [
+          {
+            "id": "cco-bridge",
+            "label": "CCO Enterprise & Security Bridge",
+            "tier": 2,
+            "domain": "middle",
+            "colorToken": "tier-2",
+            "description": "Common Core Ontologies mapping cross-industry enterprise agents, facilities, IT infrastructure, and cybersecurity governance."
+          }
+        ],
+        "nodes": [
+          {
+            "id": "cco:Person",
+            "uri": "https://example.org/ontology/cco/Person",
+            "label": "Person",
+            "tier": 2,
+            "graphId": "cco-bridge",
+            "kind": "class",
+            "description": "Human agent capable of bearing enterprise and hospitality roles.",
+            "properties": {
+              "taxonomy": "CCO Agent",
+              "agentType": "human"
+            },
+            "sourceRef": "02_cco_bridge.ttl"
+          },
+          {
+            "id": "cco:Facility",
+            "uri": "https://example.org/ontology/cco/Facility",
+            "label": "Facility",
+            "tier": 2,
+            "graphId": "cco-bridge",
+            "kind": "class",
+            "description": "Built physical environment or architectural space.",
+            "properties": {
+              "taxonomy": "CCO Artifact/Facility"
+            },
+            "sourceRef": "02_cco_bridge.ttl"
+          },
+          {
+            "id": "cco:Artifact",
+            "uri": "https://example.org/ontology/cco/Artifact",
+            "label": "Artifact",
+            "tier": 2,
+            "graphId": "cco-bridge",
+            "kind": "class",
+            "description": "Engineered physical device or hardware component.",
+            "properties": {
+              "taxonomy": "CCO Artifact"
+            },
+            "sourceRef": "02_cco_bridge.ttl"
+          },
+          {
+            "id": "cco:NetworkNode",
+            "uri": "https://example.org/ontology/cco/NetworkNode",
+            "label": "NetworkNode",
+            "tier": 2,
+            "graphId": "cco-bridge",
+            "kind": "class",
+            "description": "Addressable network endpoint or segmented virtual LAN boundary.",
+            "properties": {
+              "taxonomy": "CCO IT Infrastructure"
+            },
+            "sourceRef": "02_cco_bridge.ttl"
+          },
+          {
+            "id": "cco:IoTDevice",
+            "uri": "https://example.org/ontology/cco/IoTDevice",
+            "label": "IoTDevice",
+            "tier": 2,
+            "graphId": "cco-bridge",
+            "kind": "class",
+            "description": "Connected operational-technology actuator or sensor artifact.",
+            "properties": {
+              "taxonomy": "CCO IT Infrastructure",
+              "connected": true
+            },
+            "sourceRef": "02_cco_bridge.ttl"
+          },
+          {
+            "id": "cco:AuthenticationToken",
+            "uri": "https://example.org/ontology/cco/AuthenticationToken",
+            "label": "AuthenticationToken",
+            "tier": 2,
+            "graphId": "cco-bridge",
+            "kind": "class",
+            "description": "Cryptographic credential authorizing access to physical or digital assets.",
+            "properties": {
+              "taxonomy": "CCO IT Security",
+              "encrypted": true
+            },
+            "sourceRef": "02_cco_bridge.ttl"
+          },
+          {
+            "id": "cco:AuditLog",
+            "uri": "https://example.org/ontology/cco/AuditLog",
+            "label": "AuditLog",
+            "tier": 2,
+            "graphId": "cco-bridge",
+            "kind": "class",
+            "description": "Immutable chronological record of security and operational events.",
+            "properties": {
+              "taxonomy": "CCO Security & Governance",
+              "immutable": true
+            },
+            "sourceRef": "02_cco_bridge.ttl"
+          },
+          {
+            "id": "cco:AccessControlPolicy",
+            "uri": "https://example.org/ontology/cco/AccessControlPolicy",
+            "label": "AccessControlPolicy",
+            "tier": 2,
+            "graphId": "cco-bridge",
+            "kind": "class",
+            "description": "Rule set governing authorization, segmentation, and data retention.",
+            "properties": {
+              "taxonomy": "CCO Security & Governance"
+            },
+            "sourceRef": "02_cco_bridge.ttl"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-cco-net-artifact",
+            "source": "cco:NetworkNode",
+            "target": "cco:Artifact",
+            "predicate": "rdfs:subClassOf",
+            "label": "subClassOf",
+            "directed": true
+          },
+          {
+            "id": "e-cco-iot-artifact",
+            "source": "cco:IoTDevice",
+            "target": "cco:Artifact",
+            "predicate": "rdfs:subClassOf",
+            "label": "subClassOf",
+            "directed": true
+          }
+        ]
+      }
+    ],
+    "tier3Domains": [
+      {
+        "id": "hosp-domain",
+        "name": "Hospitality Domain Ontology",
+        "tier": 3,
+        "description": "Hospitality OWL classes and axioms governing guests, rooms, reservations, and check-in/check-out lifecycle processes.",
+        "graphs": [
+          {
+            "id": "hosp-domain",
+            "label": "Hospitality Domain Ontology",
+            "tier": 3,
+            "domain": "hospitality",
+            "colorToken": "tier-3",
+            "description": "Hospitality OWL classes and axioms governing guests, rooms, reservations, and check-in/check-out lifecycle processes."
+          }
+        ],
+        "nodes": [
+          {
+            "id": "hosp:Guest",
+            "uri": "https://example.org/ontology/hosp/Guest",
+            "label": "Guest",
+            "tier": 3,
+            "graphId": "hosp-domain",
+            "kind": "class",
+            "description": "Person bearing the Guest role under an active hotel stay.",
+            "properties": {
+              "keyProperties": [
+                "hosp:hasLoyaltyTier",
+                "hosp:assignedToVLAN"
+              ]
+            },
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "hosp:Room",
+            "uri": "https://example.org/ontology/hosp/Room",
+            "label": "Room",
+            "tier": 3,
+            "graphId": "hosp-domain",
+            "kind": "class",
+            "description": "Hotel accommodation facility with adjacency and operational status.",
+            "properties": {
+              "keyProperties": [
+                "hosp:roomNumber",
+                "hosp:adjoinsRoom",
+                "hosp:hasStatus"
+              ],
+              "allowedStatuses": [
+                "Available",
+                "Occupied",
+                "Dirty",
+                "OutOfOrder"
+              ]
+            },
+            "constraints": [
+              "Mutual exclusion: a Room cannot simultaneously have status Occupied and OutOfOrder.",
+              "roomNumber must be a non-empty xsd:string."
+            ],
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "hosp:Reservation",
+            "uri": "https://example.org/ontology/hosp/Reservation",
+            "label": "Reservation",
+            "tier": 3,
+            "graphId": "hosp-domain",
+            "kind": "class",
+            "description": "Booking agreement linking one Guest to a Room over a TemporalRegion.",
+            "properties": {
+              "keyProperties": [
+                "hosp:forGuest",
+                "hosp:reservesRoom",
+                "hosp:validDuring"
+              ]
+            },
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "hosp:CheckInEvent",
+            "uri": "https://example.org/ontology/hosp/CheckInEvent",
+            "label": "CheckInEvent",
+            "tier": 3,
+            "graphId": "hosp-domain",
+            "kind": "class",
+            "description": "Process executing a reservation and triggering physical/IoT/network provisioning.",
+            "properties": {
+              "keyProperties": [
+                "hosp:executesReservation",
+                "hosp:occurredAt"
+              ]
+            },
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "hosp:CheckOutEvent",
+            "uri": "https://example.org/ontology/hosp/CheckOutEvent",
+            "label": "CheckOutEvent",
+            "tier": 3,
+            "graphId": "hosp-domain",
+            "kind": "class",
+            "description": "Process concluding a stay, revoking keys, and purging sensitive tokens.",
+            "properties": {
+              "keyProperties": [
+                "hosp:settlesReservation",
+                "hosp:occurredAt"
+              ]
+            },
+            "sourceRef": "03_hospitality_sec.ttl"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-hosp-res-guest",
+            "source": "hosp:Reservation",
+            "target": "hosp:Guest",
+            "predicate": "hosp:forGuest",
+            "label": "forGuest",
+            "directed": true
+          },
+          {
+            "id": "e-hosp-res-room",
+            "source": "hosp:Reservation",
+            "target": "hosp:Room",
+            "predicate": "hosp:reservesRoom",
+            "label": "reservesRoom",
+            "directed": true
+          },
+          {
+            "id": "e-hosp-checkin-res",
+            "source": "hosp:CheckInEvent",
+            "target": "hosp:Reservation",
+            "predicate": "hosp:executesReservation",
+            "label": "executesReservation",
+            "directed": true
+          },
+          {
+            "id": "e-hosp-checkout-res",
+            "source": "hosp:CheckOutEvent",
+            "target": "hosp:Reservation",
+            "predicate": "hosp:settlesReservation",
+            "label": "settlesReservation",
+            "directed": true
+          }
+        ]
+      },
+      {
+        "id": "iot-sec-domain",
+        "name": "IoT & Security Domain Ontology",
+        "tier": 3,
+        "description": "Smart building OT/IoT devices, mobile credentials, VLAN segmentation, and SHACL operational constraints.",
+        "graphs": [
+          {
+            "id": "iot-sec-domain",
+            "label": "IoT & Security Domain Ontology",
+            "tier": 3,
+            "domain": "iot-security",
+            "colorToken": "tier-3",
+            "description": "Smart building OT/IoT devices, mobile credentials, VLAN segmentation, and SHACL operational constraints."
+          }
+        ],
+        "nodes": [
+          {
+            "id": "hosp:SmartLock",
+            "uri": "https://example.org/ontology/hosp/SmartLock",
+            "label": "SmartLock",
+            "tier": 3,
+            "graphId": "iot-sec-domain",
+            "kind": "class",
+            "description": "BLE-enabled electronic door lock installed on a hotel Room.",
+            "properties": {
+              "keyProperties": [
+                "hosp:installedOnRoom",
+                "hosp:firmwareVersion"
+              ]
+            },
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "hosp:HVACController",
+            "uri": "https://example.org/ontology/hosp/HVACController",
+            "label": "HVACController",
+            "tier": 3,
+            "graphId": "iot-sec-domain",
+            "kind": "class",
+            "description": "Climate controller switching between Eco and Comfort modes.",
+            "properties": {
+              "keyProperties": [
+                "hosp:controlsRoom",
+                "hosp:targetTempCelsius",
+                "hosp:mode"
+              ]
+            },
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "hosp:LightingSystem",
+            "uri": "https://example.org/ontology/hosp/LightingSystem",
+            "label": "LightingSystem",
+            "tier": 3,
+            "graphId": "iot-sec-domain",
+            "kind": "class",
+            "description": "Automated room lighting controller managing scene presets.",
+            "properties": {
+              "keyProperties": [
+                "hosp:controlsRoom",
+                "hosp:activeScene"
+              ]
+            },
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "hosp:MobileKey",
+            "uri": "https://example.org/ontology/hosp/MobileKey",
+            "label": "MobileKey",
+            "tier": 3,
+            "graphId": "iot-sec-domain",
+            "kind": "class",
+            "description": "Encrypted BLE authentication token issued to a Guest for a SmartLock.",
+            "properties": {
+              "keyProperties": [
+                "hosp:unlocksDevice",
+                "hosp:issuedTo",
+                "hosp:isActive"
+              ]
+            },
+            "constraints": [
+              "isActive = true is valid only when linked to an active Reservation covering NOW().",
+              "isActive = true requires a completed CheckInEvent for that Reservation."
+            ],
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "hosp:GuestVLAN",
+            "uri": "https://example.org/ontology/hosp/GuestVLAN",
+            "label": "GuestVLAN",
+            "tier": 3,
+            "graphId": "iot-sec-domain",
+            "kind": "class",
+            "description": "Segmented guest wireless VLAN isolated from POS and BackOffice networks.",
+            "properties": {
+              "keyProperties": [
+                "hosp:vlanID",
+                "hosp:isolatedFrom"
+              ]
+            },
+            "constraints": [
+              "Every GuestVLAN must explicitly assert hosp:isolatedFrom POS_VLAN and BackOffice_VLAN."
+            ],
+            "sourceRef": "03_hospitality_sec.ttl"
+          },
+          {
+            "id": "shacl:HospitalityRules",
+            "uri": "https://example.org/ontology/shacl/HospitalityRules",
+            "label": "HospitalityRules (SHACL)",
+            "tier": 3,
+            "graphId": "iot-sec-domain",
+            "kind": "shape",
+            "description": "SHACL shapes enforcing room state exclusivity, mobile key activation, VLAN isolation, and post-checkout purge.",
+            "properties": {
+              "enforcement": "SHACL-Core",
+              "rejectHttpCode": 422
+            },
+            "constraints": [
+              "Occupied XOR OutOfOrder on hosp:Room.",
+              "Active hosp:MobileKey requires completed hosp:CheckInEvent within valid Reservation interval.",
+              "hosp:GuestVLAN isolatedFrom POS_VLAN and BackOffice_VLAN.",
+              "Post-checkout SPARQL DELETE purge of transient payment and ID verification tokens."
+            ],
+            "sourceRef": "hospitality_rules.shacl.ttl"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-iot-key-lock",
+            "source": "hosp:MobileKey",
+            "target": "hosp:SmartLock",
+            "predicate": "hosp:unlocksDevice",
+            "label": "unlocksDevice",
+            "directed": true
+          },
+          {
+            "id": "e-shacl-target-key",
+            "source": "shacl:HospitalityRules",
+            "target": "hosp:MobileKey",
+            "predicate": "sh:targetClass",
+            "label": "targetClass",
+            "directed": true
+          },
+          {
+            "id": "e-shacl-target-vlan",
+            "source": "shacl:HospitalityRules",
+            "target": "hosp:GuestVLAN",
+            "predicate": "sh:targetClass",
+            "label": "targetClass",
+            "directed": true
+          }
+        ]
+      }
+    ],
+    "tier4Graphs": [
+      {
+        "id": "hotel-ops",
+        "name": "Hotel Operations Graph",
+        "tier": 4,
+        "description": "Live PMS operational instances for guests, reservations, rooms, and check-in events.",
+        "graphs": [
+          {
+            "id": "hotel-ops",
+            "label": "Hotel Operations Graph",
+            "tier": 4,
+            "domain": "hospitality-ops",
+            "colorToken": "tier-4",
+            "description": "Live PMS operational instances for guests, reservations, rooms, and check-in events."
+          }
+        ],
+        "nodes": [
+          {
+            "id": "guest_jane_doe",
+            "uri": "https://example.org/ontology/inst/guest_jane_doe",
+            "label": "Jane Doe",
+            "tier": 4,
+            "graphId": "hotel-ops",
+            "kind": "instance",
+            "description": "Registered Gold-tier hotel guest checked into Room 204.",
+            "properties": {
+              "loyaltyTier": "Gold",
+              "fullName": "Jane Doe"
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "res_8841",
+            "uri": "https://example.org/ontology/inst/res_8841",
+            "label": "Reservation #8841",
+            "tier": 4,
+            "graphId": "hotel-ops",
+            "kind": "instance",
+            "description": "Confirmed reservation for Jane Doe in Room 204 (Nov 24–27, 2026).",
+            "properties": {
+              "reservationCode": "8841",
+              "checkInDate": "2026-11-24",
+              "checkOutDate": "2026-11-27"
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "Room_204",
+            "uri": "https://example.org/ontology/inst/Room_204",
+            "label": "Room 204",
+            "tier": 4,
+            "graphId": "hotel-ops",
+            "kind": "instance",
+            "description": "Deluxe King guest room currently occupied by Jane Doe.",
+            "properties": {
+              "roomNumber": "204",
+              "roomType": "Deluxe King",
+              "status": "Occupied"
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "Room_205",
+            "uri": "https://example.org/ontology/inst/Room_205",
+            "label": "Room 205",
+            "tier": 4,
+            "graphId": "hotel-ops",
+            "kind": "instance",
+            "description": "Double Queen guest room adjoining Room 204 and available for booking.",
+            "properties": {
+              "roomNumber": "205",
+              "roomType": "Double Queen",
+              "status": "Available"
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "Room_206",
+            "uri": "https://example.org/ontology/inst/Room_206",
+            "label": "Room 206",
+            "tier": 4,
+            "graphId": "hotel-ops",
+            "kind": "instance",
+            "description": "Maintenance-locked room excluded from check-in assignments.",
+            "properties": {
+              "roomNumber": "206",
+              "roomType": "Standard King",
+              "status": "OutOfOrder"
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "CheckIn_8841",
+            "uri": "https://example.org/ontology/inst/CheckIn_8841",
+            "label": "Check-In #8841",
+            "tier": 4,
+            "graphId": "hotel-ops",
+            "kind": "event",
+            "description": "Completed check-in event triggering key issuance, HVAC comfort, and VLAN assignment.",
+            "properties": {
+              "occurredAt": "2026-11-24T15:15:00Z",
+              "status": "Completed"
+            },
+            "sourceRef": "POST /events/check-in"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-inst-r204-adjoins-r205",
+            "source": "Room_204",
+            "target": "Room_205",
+            "predicate": "hosp:adjoinsRoom",
+            "label": "adjoinsRoom",
+            "directed": false
+          },
+          {
+            "id": "e-inst-res-guest",
+            "source": "res_8841",
+            "target": "guest_jane_doe",
+            "predicate": "hosp:forGuest",
+            "label": "forGuest",
+            "directed": true
+          },
+          {
+            "id": "e-inst-res-room",
+            "source": "res_8841",
+            "target": "Room_204",
+            "predicate": "hosp:reservesRoom",
+            "label": "reservesRoom",
+            "directed": true
+          },
+          {
+            "id": "e-inst-checkin-res",
+            "source": "CheckIn_8841",
+            "target": "res_8841",
+            "predicate": "hosp:executesReservation",
+            "label": "executesReservation",
+            "directed": true
+          }
+        ]
+      },
+      {
+        "id": "smart-building-iot",
+        "name": "Smart Building IoT Graph",
+        "tier": 4,
+        "description": "Live smart-building device telemetry and BLE credential bindings for Room 204.",
+        "graphs": [
+          {
+            "id": "smart-building-iot",
+            "label": "Smart Building IoT Graph",
+            "tier": 4,
+            "domain": "smart-building",
+            "colorToken": "tier-4",
+            "description": "Live smart-building device telemetry and BLE credential bindings for Room 204."
+          }
+        ],
+        "nodes": [
+          {
+            "id": "Door_Lock_204",
+            "uri": "https://example.org/ontology/inst/Door_Lock_204",
+            "label": "Door Lock 204",
+            "tier": 4,
+            "graphId": "smart-building-iot",
+            "kind": "instance",
+            "description": "Smart BLE deadbolt installed on Room 204.",
+            "properties": {
+              "firmwareVersion": "3.4.1",
+              "online": true,
+              "protocol": "BLE"
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "Thermostat_204",
+            "uri": "https://example.org/ontology/inst/Thermostat_204",
+            "label": "Thermostat 204",
+            "tier": 4,
+            "graphId": "smart-building-iot",
+            "kind": "instance",
+            "description": "Room 204 HVAC controller switched to Comfort mode upon check-in.",
+            "properties": {
+              "mode": "Comfort",
+              "targetTempCelsius": 21,
+              "unit": "°C"
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "Lighting_204",
+            "uri": "https://example.org/ontology/inst/Lighting_204",
+            "label": "Lighting 204",
+            "tier": 4,
+            "graphId": "smart-building-iot",
+            "kind": "instance",
+            "description": "Room 204 lighting controller set to Welcome scene.",
+            "properties": {
+              "activeScene": "Welcome",
+              "online": true
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "MobileKey_441",
+            "uri": "https://example.org/ontology/inst/MobileKey_441",
+            "label": "Mobile Key #441",
+            "tier": 4,
+            "graphId": "smart-building-iot",
+            "kind": "instance",
+            "description": "Active encrypted BLE mobile key issued to Jane Doe for Door Lock 204.",
+            "properties": {
+              "keyId": "441",
+              "isActive": true,
+              "transport": "BLE"
+            },
+            "sourceRef": "POST /events/check-in"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-inst-key-unlocks-lock",
+            "source": "MobileKey_441",
+            "target": "Door_Lock_204",
+            "predicate": "hosp:unlocksDevice",
+            "label": "unlocksDevice",
+            "directed": true
+          }
+        ]
+      },
+      {
+        "id": "security-network",
+        "name": "Security & Network Graph",
+        "tier": 4,
+        "description": "Live network VLAN segmentation and immutable security audit trail.",
+        "graphs": [
+          {
+            "id": "security-network",
+            "label": "Security & Network Graph",
+            "tier": 4,
+            "domain": "cybersecurity",
+            "colorToken": "tier-4",
+            "description": "Live network VLAN segmentation and immutable security audit trail."
+          }
+        ],
+        "nodes": [
+          {
+            "id": "Guest_VLAN_204",
+            "uri": "https://example.org/ontology/inst/Guest_VLAN_204",
+            "label": "Guest VLAN 204",
+            "tier": 4,
+            "graphId": "security-network",
+            "kind": "instance",
+            "description": "Isolated guest network segment provisioned for Room 204.",
+            "properties": {
+              "vlanID": 204,
+              "subnet": "10.204.0.0/24",
+              "isolated": true
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "POS_VLAN",
+            "uri": "https://example.org/ontology/inst/POS_VLAN",
+            "label": "POS VLAN (10)",
+            "tier": 4,
+            "graphId": "security-network",
+            "kind": "instance",
+            "description": "PCI-DSS segmented Point-of-Sale terminal VLAN.",
+            "properties": {
+              "vlanID": 10,
+              "compliance": "PCI-DSS"
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "BackOffice_VLAN",
+            "uri": "https://example.org/ontology/inst/BackOffice_VLAN",
+            "label": "BackOffice VLAN (20)",
+            "tier": 4,
+            "graphId": "security-network",
+            "kind": "instance",
+            "description": "Restricted corporate back-office server VLAN.",
+            "properties": {
+              "vlanID": 20,
+              "restricted": true
+            },
+            "sourceRef": "seed_hotel.ttl"
+          },
+          {
+            "id": "AuditLog_99204",
+            "uri": "https://example.org/ontology/inst/AuditLog_99204",
+            "label": "Audit Log #99204",
+            "tier": 4,
+            "graphId": "security-network",
+            "kind": "event",
+            "description": "Immutable security audit entry recording CheckIn_8841, MobileKey_441 issuance, and Guest_VLAN_204 isolation.",
+            "properties": {
+              "receiptId": "99204",
+              "recordedAt": "2026-11-24T15:15:01Z",
+              "immutable": true
+            },
+            "sourceRef": "POST /events/check-in"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-inst-gvlan-isolated-pos",
+            "source": "Guest_VLAN_204",
+            "target": "POS_VLAN",
+            "predicate": "hosp:isolatedFrom",
+            "label": "isolatedFrom",
+            "directed": true
+          },
+          {
+            "id": "e-inst-gvlan-isolated-bo",
+            "source": "Guest_VLAN_204",
+            "target": "BackOffice_VLAN",
+            "predicate": "hosp:isolatedFrom",
+            "label": "isolatedFrom",
+            "directed": true
+          },
+          {
+            "id": "e-inst-audit-gvlan",
+            "source": "AuditLog_99204",
+            "target": "Guest_VLAN_204",
+            "predicate": "cco:referencesNetwork",
+            "label": "referencesNetwork",
+            "directed": true
+          }
+        ]
+      }
+    ],
+    "crossLayerLinks": [
+      {
+        "id": "e-cco-person-bfo",
+        "source": "cco:Person",
+        "target": "bfo:MaterialEntity",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-cco-facility-bfo",
+        "source": "cco:Facility",
+        "target": "bfo:MaterialEntity",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-cco-artifact-bfo",
+        "source": "cco:Artifact",
+        "target": "bfo:MaterialEntity",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-cco-token-bfo",
+        "source": "cco:AuthenticationToken",
+        "target": "bfo:InformationContentEntity",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-cco-audit-bfo",
+        "source": "cco:AuditLog",
+        "target": "bfo:InformationContentEntity",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-cco-policy-bfo",
+        "source": "cco:AccessControlPolicy",
+        "target": "bfo:InformationContentEntity",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-hosp-guest-cco",
+        "source": "hosp:Guest",
+        "target": "cco:Person",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-hosp-guest-role",
+        "source": "hosp:Guest",
+        "target": "bfo:Role",
+        "predicate": "cco:bearsRole",
+        "label": "bearsRole",
+        "directed": true
+      },
+      {
+        "id": "e-hosp-room-cco",
+        "source": "hosp:Room",
+        "target": "cco:Facility",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-hosp-res-bfo",
+        "source": "hosp:Reservation",
+        "target": "bfo:InformationContentEntity",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-hosp-res-time",
+        "source": "hosp:Reservation",
+        "target": "bfo:TemporalRegion",
+        "predicate": "hosp:validDuring",
+        "label": "validDuring",
+        "directed": true
+      },
+      {
+        "id": "e-hosp-checkin-bfo",
+        "source": "hosp:CheckInEvent",
+        "target": "bfo:Process",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-hosp-checkout-bfo",
+        "source": "hosp:CheckOutEvent",
+        "target": "bfo:Process",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-iot-lock-cco",
+        "source": "hosp:SmartLock",
+        "target": "cco:IoTDevice",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-iot-hvac-cco",
+        "source": "hosp:HVACController",
+        "target": "cco:IoTDevice",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-iot-light-cco",
+        "source": "hosp:LightingSystem",
+        "target": "cco:IoTDevice",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-iot-key-cco",
+        "source": "hosp:MobileKey",
+        "target": "cco:AuthenticationToken",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-iot-vlan-cco",
+        "source": "hosp:GuestVLAN",
+        "target": "cco:NetworkNode",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-shacl-policy-cco",
+        "source": "shacl:HospitalityRules",
+        "target": "cco:AccessControlPolicy",
+        "predicate": "rdfs:subClassOf",
+        "label": "subClassOf",
+        "directed": true
+      },
+      {
+        "id": "e-iot-lock-room",
+        "source": "hosp:SmartLock",
+        "target": "hosp:Room",
+        "predicate": "hosp:installedOnRoom",
+        "label": "installedOnRoom",
+        "directed": true
+      },
+      {
+        "id": "e-iot-hvac-room",
+        "source": "hosp:HVACController",
+        "target": "hosp:Room",
+        "predicate": "hosp:controlsRoom",
+        "label": "controlsRoom",
+        "directed": true
+      },
+      {
+        "id": "e-iot-light-room",
+        "source": "hosp:LightingSystem",
+        "target": "hosp:Room",
+        "predicate": "hosp:controlsRoom",
+        "label": "controlsRoom",
+        "directed": true
+      },
+      {
+        "id": "e-iot-key-guest",
+        "source": "hosp:MobileKey",
+        "target": "hosp:Guest",
+        "predicate": "hosp:issuedTo",
+        "label": "issuedTo",
+        "directed": true
+      },
+      {
+        "id": "e-hosp-guest-vlan",
+        "source": "hosp:Guest",
+        "target": "hosp:GuestVLAN",
+        "predicate": "hosp:assignedToVLAN",
+        "label": "assignedToVLAN",
+        "directed": true
+      },
+      {
+        "id": "e-shacl-target-room",
+        "source": "shacl:HospitalityRules",
+        "target": "hosp:Room",
+        "predicate": "sh:targetClass",
+        "label": "targetClass",
+        "directed": true
+      },
+      {
+        "id": "e-inst-jane-type",
+        "source": "guest_jane_doe",
+        "target": "hosp:Guest",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-res-type",
+        "source": "res_8841",
+        "target": "hosp:Reservation",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-r204-type",
+        "source": "Room_204",
+        "target": "hosp:Room",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-r205-type",
+        "source": "Room_205",
+        "target": "hosp:Room",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-r206-type",
+        "source": "Room_206",
+        "target": "hosp:Room",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-checkin-type",
+        "source": "CheckIn_8841",
+        "target": "hosp:CheckInEvent",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-lock-type",
+        "source": "Door_Lock_204",
+        "target": "hosp:SmartLock",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-hvac-type",
+        "source": "Thermostat_204",
+        "target": "hosp:HVACController",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-light-type",
+        "source": "Lighting_204",
+        "target": "hosp:LightingSystem",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-key-type",
+        "source": "MobileKey_441",
+        "target": "hosp:MobileKey",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-gvlan-type",
+        "source": "Guest_VLAN_204",
+        "target": "hosp:GuestVLAN",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-posvlan-type",
+        "source": "POS_VLAN",
+        "target": "cco:NetworkNode",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-bovlan-type",
+        "source": "BackOffice_VLAN",
+        "target": "cco:NetworkNode",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-audit-type",
+        "source": "AuditLog_99204",
+        "target": "cco:AuditLog",
+        "predicate": "rdf:type",
+        "label": "type",
+        "directed": true
+      },
+      {
+        "id": "e-inst-lock-room",
+        "source": "Door_Lock_204",
+        "target": "Room_204",
+        "predicate": "hosp:installedOnRoom",
+        "label": "installedOnRoom",
+        "directed": true
+      },
+      {
+        "id": "e-inst-hvac-room",
+        "source": "Thermostat_204",
+        "target": "Room_204",
+        "predicate": "hosp:controlsRoom",
+        "label": "controlsRoom",
+        "directed": true
+      },
+      {
+        "id": "e-inst-light-room",
+        "source": "Lighting_204",
+        "target": "Room_204",
+        "predicate": "hosp:controlsRoom",
+        "label": "controlsRoom",
+        "directed": true
+      },
+      {
+        "id": "e-inst-key-guest",
+        "source": "MobileKey_441",
+        "target": "guest_jane_doe",
+        "predicate": "hosp:issuedTo",
+        "label": "issuedTo",
+        "directed": true
+      },
+      {
+        "id": "e-inst-guest-vlan",
+        "source": "guest_jane_doe",
+        "target": "Guest_VLAN_204",
+        "predicate": "hosp:assignedToVLAN",
+        "label": "assignedToVLAN",
+        "directed": true
+      },
+      {
+        "id": "e-inst-audit-checkin",
+        "source": "AuditLog_99204",
+        "target": "CheckIn_8841",
+        "predicate": "cco:recordsProcess",
+        "label": "recordsProcess",
+        "directed": true
+      },
+      {
+        "id": "e-inst-audit-key",
+        "source": "AuditLog_99204",
+        "target": "MobileKey_441",
+        "predicate": "cco:referencesArtifact",
+        "label": "referencesArtifact",
+        "directed": true
+      }
+    ]
+  }
+}

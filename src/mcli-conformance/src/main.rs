@@ -3,9 +3,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::SystemTime;
 
 use clap::{Parser, Subcommand};
 use mcli_contracts::{inspect, read_limited, Fault, Kind, Registry};
+use mcli_packs::{build, compose, SigningKey, TrustEntry, TrustRoot, VerifiedPack};
 use serde_json::{json, Value};
 
 const PACK_FILE: &str = "mcli-pack.yaml";
@@ -120,5 +122,40 @@ fn validate_pack(dir: &Path) -> Result<Vec<Fault>, String> {
             }
         }
     }
+    if faults.is_empty() {
+        faults.extend(compile_rules(&root));
+    }
     Ok(faults)
+}
+
+/// Every rule must compile as the daemon would compile it. Only verified packs
+/// compose, so the pack is signed with a key that lives for this call.
+fn compile_rules(root: &Path) -> Vec<Fault> {
+    let fault = |field: String, message: String| Fault { field, message };
+    let snapshot = build(root)
+        .map_err(|e| e.to_string())
+        .and_then(|(bundle, _)| {
+            let key = SigningKey::generate().map_err(|e| e.to_string())?;
+            let trust = TrustRoot {
+                entries: vec![TrustEntry {
+                    identity: "validate-pack".into(),
+                    issuer: None,
+                    key: Some(key.public_key()),
+                }],
+            };
+            let bytes = bundle
+                .sign(&key, None)
+                .map_err(|e| e.to_string())?
+                .to_bytes();
+            let pack = VerifiedPack::verify(&bytes, &trust, SystemTime::now())
+                .map_err(|e| e.to_string())?;
+            Ok(compose(&[pack]).0)
+        });
+    match snapshot {
+        Ok(snapshot) => mcli_engine::validate(&snapshot)
+            .into_iter()
+            .map(|bad| fault(format!("/rules/{}", bad.rule_id), bad.message))
+            .collect(),
+        Err(why) => vec![fault(String::new(), why)],
+    }
 }

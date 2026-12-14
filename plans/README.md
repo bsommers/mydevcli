@@ -39,8 +39,8 @@ produces the first baseline; until then every latency figure here is a target.
 | [03-agent-hook-api](03-agent-hook-api.md) | daemon, socket, IF-06, health | 02 | core | Q1 | built |
 | [04-shims-bootstrap](04-shims-bootstrap.md) | git and AI shims, `bootstrap`, `doctor` | 03 | core | Q1 | built: git, Claude Code; other adapters not |
 | [05-observability](05-observability.md) | events, scrubber, WAL, OTLP, stats | 03 | core | Q1 | built, gaps in plan |
-| [06-rule-engine](06-rule-engine.md) | Tree-sitter and Wasm rules, patches, modes | 03, 05 | core | Q1-Q2 | planned |
-| [07-packs-and-lock](07-packs-and-lock.md) | signed packs, composition, `mcli.lock` | 06 | core | Q2 | planned |
+| [06-rule-engine](06-rule-engine.md) | Tree-sitter and Wasm rules, patches, modes | 03, 05 | core | Q1-Q2 | built, gaps in plan |
+| [07-packs-and-lock](07-packs-and-lock.md) | signed packs, composition, `mcli.lock` | 06 | core | Q2 | built, gaps in plan |
 | [08-config-hot-reload](08-config-hot-reload.md) | layered config, live reload, `mcli config` | 04, 07 | core | Q2 | planned |
 | [09-mcp](09-mcp.md) | `mcli mcp serve`, injection, MCP proxy | 07, 08 | core | Q2 | planned |
 | [10-capability-registry](10-capability-registry.md) | manifests, lifecycle, discovery | 09 | core | Q2 | planned |
@@ -59,6 +59,7 @@ produces the first baseline; until then every latency figure here is a target.
 | [23-ide-extensions](23-ide-extensions.md) | VS Code and JetBrains extensions | 06, 09 | optional | Q3-Q4 | planned |
 | [24-lifecycle-verbs](24-lifecycle-verbs.md) | role verbs: `check`, `scan`, `commit`, `report` and more | 04, 05, 06, 07 | core | Q2 | planned |
 | [25-policy-as-code](25-policy-as-code.md) | dependency and vulnerability scanning, waivers | 06, 07, 14A, 24 | core | - | planned |
+| [26-ontology-sources-viewers](26-ontology-sources-viewers.md) | pluggable ontology sources and viewers | 14A | core | - | built, gaps in plan |
 
 **Critical path:** 01 → 02 → 03 → (04 and 05 in parallel) → 06 → 07 → 08 → 09. After 02, the
 server side of 11, 12, 15 and 16 can be built in parallel against the mocks.

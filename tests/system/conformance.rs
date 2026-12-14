@@ -89,6 +89,21 @@ fn each_broken_pack_fails_with_a_finding_per_fault() {
     );
 }
 
+// 06: a rule the engine cannot compile is a finding.
+#[test]
+fn a_rule_that_does_not_compile_is_a_finding() {
+    broken(
+        |p| {
+            std::fs::write(
+                p.join("rules/no-raw-sql.scm"),
+                "(no_such_node) @violation\n",
+            )
+            .unwrap()
+        },
+        &["/rules/sec/no-raw-sql"],
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn symlink_leaving_the_pack_is_a_finding() {

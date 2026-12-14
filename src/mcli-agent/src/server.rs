@@ -599,7 +599,7 @@ fn decide(
         sink.emit(record::concluded(
             event,
             &response,
-            host.snapshot(),
+            &host.snapshot(),
             started.elapsed(),
         ));
         // A lost record is never silent (G6).

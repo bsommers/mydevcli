@@ -12,6 +12,8 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio", "
 mcli-contracts = { path = "../mcli-contracts" }
 mcli-core = { path = "../mcli-core" }
 mcli-domain = { path = "../mcli-domain" }
+mcli-engine = { path = "../mcli-engine" }
+mcli-packs = { path = "../mcli-packs" }
 mcli-telemetry = { path = "../mcli-telemetry" }
 rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }

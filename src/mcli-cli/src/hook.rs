@@ -15,7 +15,7 @@ use mcli_core::{Decision, Env, McliHome};
 use mcli_domain::fallback::{also_unchecked, unchecked, FailAction};
 
 use crate::adapters::{self, describe, git, AdapterError, AdapterOutput, AssistantAdapter};
-use crate::Outcome;
+use crate::{patches, Outcome};
 
 /// How long a hook waits for a daemon it has started.
 const START_WAIT: Duration = Duration::from_millis(200);
@@ -72,9 +72,9 @@ pub fn run(env: &dyn Env, home: Option<&Path>, name: &str, args: &[String]) -> O
     // The default hook prints the panic message, which may quote a file.
     std::panic::set_hook(Box::new(|_| {}));
     let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match event {
-        Event::Assistant(adapter) => assistant(&home, adapter.as_ref()),
-        Event::PreCommit => git_hook(&home, Trigger::PreCommit, args),
-        Event::PrePush => git_hook(&home, Trigger::PrePush, args),
+        Event::Assistant(adapter) => assistant(env, &home, adapter.as_ref()),
+        Event::PreCommit => git_hook(env, &home, Trigger::PreCommit, args),
+        Event::PrePush => git_hook(env, &home, Trigger::PrePush, args),
     }));
     match ran {
         Ok(out) => Outcome {
@@ -99,9 +99,14 @@ fn input() -> Result<Vec<u8>, AdapterError> {
     Ok(bytes)
 }
 
-fn assistant(home: &McliHome, adapter: &dyn AssistantAdapter) -> AdapterOutput {
+fn assistant(env: &dyn Env, home: &McliHome, adapter: &dyn AssistantAdapter) -> AdapterOutput {
+    // Only after a tool has run does the file hold what the patch was made from.
+    let mut written_in = None;
     let response = match input().and_then(|bytes| adapter.parse(&bytes)) {
         Ok(request) => {
+            if request.trigger == Trigger::PostToolUse {
+                written_in = Some(request.workspace_root.clone());
+            }
             let action = action(home, Path::new(&request.workspace_root));
             ask(home, &request).unwrap_or_else(|why| unchecked(action, &describe_failure(why)))
         }
@@ -110,10 +115,36 @@ fn assistant(home: &McliHome, adapter: &dyn AssistantAdapter) -> AdapterOutput {
             unchecked(action(home, &project_root(&cwd)), &why)
         }
     };
-    adapter.render(&response)
+    let note = written_in.and_then(|root| keep_patch(env, home, &root, &response));
+    adapter.render(&response, note.as_deref())
 }
 
-fn git_hook(home: &McliHome, trigger: Trigger, args: &[String]) -> AdapterOutput {
+/// Saves a response's patch for `mcli patch apply` and says how to use it.
+/// Failing to save changes nothing about the decision.
+fn keep_patch(
+    env: &dyn Env,
+    home: &McliHome,
+    root: &str,
+    response: &HookEvalResponse,
+) -> Option<String> {
+    let patch = response.patch.as_ref()?;
+    Some(match patches::save(home, root, patch) {
+        Ok(id) => {
+            // Name the home when a plain `mcli` would look elsewhere.
+            let elsewhere = McliHome::resolve(env).ok().as_ref() != Some(home);
+            let prefix = if elsewhere {
+                let path = home.root().to_string_lossy().replace('\'', "'\\''");
+                format!("MCLI_HOME='{path}' ")
+            } else {
+                String::new()
+            };
+            format!("to apply it: {prefix}mcli patch apply {id}")
+        }
+        Err(e) => format!("the patch could not be saved ({e})"),
+    })
+}
+
+fn git_hook(env: &dyn Env, home: &McliHome, trigger: Trigger, args: &[String]) -> AdapterOutput {
     let cwd = std::env::current_dir().unwrap_or_default();
     let root = worktree(&cwd);
     let action = action(home, &root);
@@ -128,7 +159,8 @@ fn git_hook(home: &McliHome, trigger: Trigger, args: &[String]) -> AdapterOutput
         Ok(changes) => check(home, trigger, &root, action, changes),
         Err(AdapterError(why)) => unchecked(action, &why),
     };
-    let text = describe(&response);
+    let note = keep_patch(env, home, &root.to_string_lossy(), &response);
+    let text = describe(&response, note.as_deref());
     let mut stderr = String::new();
     if response.decision != Decision::Allow {
         stderr.push_str("mcli did not allow this.\n");

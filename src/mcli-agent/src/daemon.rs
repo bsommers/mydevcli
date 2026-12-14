@@ -1,6 +1,7 @@
 //! Run the daemon in this process until SIGTERM or SIGINT.
 
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use mcli_core::{ErrorCode, McliError, McliHome};
 use mcli_domain::host::{EvaluatorHost, HostLimits};
@@ -11,6 +12,9 @@ use tokio::signal::unix::{signal, SignalKind};
 use crate::auth::SystemPeer;
 use crate::lifecycle::Instance;
 use crate::server::{serve_observed, ServerConfig, MAX_BODY};
+
+/// How soon a `mcli sync` takes effect.
+const RELOAD_EVERY: Duration = Duration::from_secs(5);
 
 /// Well above the server's connection limit.
 const FD_LIMIT: u64 = 2048;
@@ -43,6 +47,19 @@ fn log_panics() {
     }));
 }
 
+/// Picks up what `mcli sync` activated, and lets packs go stale or expire.
+fn reload(host: Arc<EvaluatorHost>, home: McliHome, mut clean: bool) {
+    let spawned = std::thread::Builder::new()
+        .name("mcli-reload".into())
+        .spawn(move || loop {
+            std::thread::sleep(RELOAD_EVERY);
+            crate::rules::refresh(&host, &home, SystemTime::now(), &mut clean);
+        });
+    if let Err(e) = spawned {
+        tracing::warn!(error = %e, "rules will not reload until the daemon restarts");
+    }
+}
+
 /// `Ok(false)` when another daemon already serves this home.
 pub fn run(home: &McliHome) -> Result<bool, McliError> {
     home.ensure()?;
@@ -62,16 +79,19 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         // Both run on their own threads and cannot stop the daemon from serving.
         let recorder = Arc::new(Recorder::start(home, Options::default()));
         let _shipping = Shipper::spawn(home);
-        // No rules yet: plan 06 adds evaluators and plan 07 the signed snapshot.
-        let host = EvaluatorHost::new(
-            Vec::new(),
+        let host = Arc::new(EvaluatorHost::new(
+            mcli_engine::evaluators(),
             Arc::new(PolicySnapshot::default()),
             HostLimits::default(),
-        );
+        ));
+        // Loaded and compiled before serving, so no hook sees an empty rule set.
+        let mut clean = false;
+        crate::rules::refresh(&host, home, SystemTime::now(), &mut clean);
+        reload(Arc::clone(&host), home.clone(), clean);
         let config = ServerConfig {
             peers: Arc::new(SystemPeer),
             uid: rustix::process::geteuid().as_raw(),
-            host: Arc::new(host),
+            host,
             max_body: MAX_BODY,
         };
         let deadline = HostLimits::default().deadline;

@@ -2,8 +2,12 @@
 
 pub(crate) mod agent;
 mod doctor;
+mod ontology;
+mod pack;
+mod patch;
 mod paths;
 mod stats;
+mod sync;
 mod telemetry;
 
 use std::path::PathBuf;
@@ -76,6 +80,47 @@ pub enum Command {
         #[command(subcommand)]
         action: telemetry::Action,
     },
+    /// Export, compare and view ontologies
+    Ontology {
+        #[command(subcommand)]
+        action: ontology::Action,
+    },
+    /// Fetch, verify and activate the configured packs
+    Sync {
+        /// Accept a version lower than one already seen
+        #[arg(long)]
+        allow_downgrade: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write this repository's mcli.lock without activating anything
+    Lock {
+        /// Move this pack to the newest release its constraint allows
+        #[arg(long)]
+        update: Option<String>,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Build, sign and verify rule packs
+    Pack {
+        #[command(subcommand)]
+        action: pack::Action,
+    },
+    /// Start a repository's mcli.lock and stack tag
+    Init {
+        #[arg(long)]
+        stack: String,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Apply a patch a hook offered
+    Patch {
+        #[command(subcommand)]
+        action: patch::Action,
+    },
     /// Show where mcli keeps its state
     Paths {
         /// Print JSON
@@ -126,7 +171,16 @@ impl Command {
                 })
             }
             Command::Stats { json } => done(stats::run(env, json)?),
+            Command::Ontology { action } => ontology::run(env, action),
             Command::Telemetry { action } => done(telemetry::run(env, action)?),
+            Command::Sync {
+                allow_downgrade,
+                json,
+            } => sync::sync(env, allow_downgrade, json),
+            Command::Lock { update, json } => sync::lock(env, update, json),
+            Command::Pack { action } => pack::run(env, action),
+            Command::Init { stack, json } => sync::init(&stack, json),
+            Command::Patch { action } => patch::run(env, action),
         }
     }
 }

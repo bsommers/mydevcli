@@ -54,6 +54,14 @@ pub fn combine(findings: &[Finding], snapshot: &PolicySnapshot) -> HookEvalRespo
         })
         .flatten();
 
+    // A denial still shows a fix that one of its violations has (06-TC-05).
+    let patch = match decision {
+        Decision::Patch | Decision::Deny => enforced()
+            .filter(|f| f.verdict == Decision::Patch)
+            .find_map(|f| f.patch.as_ref()),
+        Decision::Allow | Decision::Escalate => None,
+    };
+
     HookEvalResponse {
         api_version: "v1".into(),
         request_id: String::new(),
@@ -64,9 +72,7 @@ pub fn combine(findings: &[Finding], snapshot: &PolicySnapshot) -> HookEvalRespo
             .max()
             .unwrap_or(Mode::Enforce),
         findings: shown.iter().map(|(_, f)| report(f, snapshot)).collect(),
-        patch: decider
-            .filter(|_| decision == Decision::Patch)
-            .and_then(|f| f.patch.clone()),
+        patch: patch.cloned(),
         remediation_pattern: decider
             .and_then(|f| snapshot.rules.get(&f.report.rule_id))
             .and_then(|rule| rule.remediation_pattern.clone()),
@@ -133,6 +139,7 @@ mod tests {
                         on_unavailable: OnUnavailable::Skip,
                         remediation_pattern: Some(format!("pattern/{id}")),
                         concepts: Vec::new(),
+                        ..RulePolicy::default()
                     };
                     (id.to_string(), rule)
                 })
@@ -248,7 +255,9 @@ mod tests {
             for y in VERDICTS {
                 let r = combine(&[finding("a", x), finding("b", y)], &snap);
                 assert_eq!(r.decision, x.max(y), "{x:?} {y:?}");
-                assert_eq!(r.patch.is_some(), x.max(y) == Decision::Patch);
+                let fixable = x == Decision::Patch || y == Decision::Patch;
+                let shows = matches!(x.max(y), Decision::Patch | Decision::Deny);
+                assert_eq!(r.patch.is_some(), fixable && shows, "{x:?} {y:?}");
                 assert_eq!(r.escalation.is_some(), x.max(y) == Decision::Escalate);
                 let decider = if y > x { "b" } else { "a" };
                 let pattern = (x.max(y) != Decision::Allow).then(|| format!("pattern/{decider}"));
@@ -372,7 +381,7 @@ mod tests {
         bare.patch = None;
         let r = combine(&[bare, finding("b", Decision::Patch)], &snapshot(&[]));
         assert_eq!(r.decision, Decision::Deny);
-        assert!(r.patch.is_none());
+        assert_eq!(r.patch, Some(patch("b")));
     }
 
     #[test]
