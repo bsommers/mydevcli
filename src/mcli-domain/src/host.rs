@@ -232,6 +232,11 @@ impl EvaluatorHost {
         }
     }
 
+    /// The rules in force.
+    pub fn snapshot(&self) -> &PolicySnapshot {
+        &self.snapshot
+    }
+
     /// Blocks for at most the deadline; async callers use a blocking thread.
     pub fn evaluate(&self, req: HookEvalRequest) -> HookEvalResponse {
         let deadline = Instant::now() + self.limits.deadline;
@@ -410,6 +415,7 @@ impl EvaluatorHost {
                     message: format!("rule {what}: evaluator `{evaluator}` is unavailable"),
                     path: None,
                     line: None,
+                    concepts: Vec::new(),
                 },
                 verdict,
                 patch: None,

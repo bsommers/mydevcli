@@ -1,6 +1,9 @@
 //! `mcli` command-line frame: parse arguments, run a command, report an [`Outcome`].
 
+pub mod adapters;
 mod cmd;
+mod hook;
+mod install;
 pub mod log;
 
 use std::ffi::OsString;
@@ -46,7 +49,7 @@ impl Outcome {
 pub fn run(args: impl IntoIterator<Item = OsString>, env: &dyn Env) -> Outcome {
     match cmd::Cli::try_parse_from(args) {
         Ok(cli) => match cli.command.run(env) {
-            Ok(stdout) => Outcome::success(stdout),
+            Ok(outcome) => outcome,
             Err(e) => {
                 let code = match e.code {
                     ErrorCode::Unavailable => exit::UNAVAILABLE,

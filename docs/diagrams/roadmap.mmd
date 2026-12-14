@@ -1,6 +1,6 @@
 flowchart LR
-  p01["01 base ✔"] --> p02["02 contracts ✔"] --> p03["03 agent"]
-  p03 --> p04["04 shims"] & p05["05 observability"]
+  p01["01 base ✔"] --> p02["02 contracts ✔"] --> p03["03 agent ✔"]
+  p03 --> p04["04 shims ✔"] & p05["05 observability ✔"]
   p03 & p05 --> p06["06 rules"] --> p07["07 packs"] --> p08["08 config"] --> p09["09 MCP"] --> p10["10 capabilities"]
   p04 --> p08
   p07 --> p18["18 registry"]
@@ -11,4 +11,4 @@ flowchart LR
   p21 --> p17["17 console API"] --> p22["22 web UI"]
   p06 & p09 --> p23["23 IDE extensions"]
   classDef done fill:#d9f2d9,stroke:#2e7d32
-  class p01,p02 done
+  class p01,p02,p03,p04,p05 done

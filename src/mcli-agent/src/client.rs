@@ -1,14 +1,88 @@
 //! The little the CLI asks of a running daemon.
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
+use mcli_contracts::{ErrorBody, HookEvalRequest, HookEvalResponse};
 use mcli_core::{ErrorCode, McliError, McliHome};
 use serde_json::Value;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_REPLY: u64 = 1024 * 1024;
+/// A patch can be as large as the file it is for.
+const MAX_VERDICT: u64 = 16 * 1024 * 1024;
+
+/// How long a refused connection is retried.
+const QUEUE_WAIT: Duration = Duration::from_millis(100);
+
+/// BSD kernels refuse a connection when the accept queue is full (macOS: 128);
+/// Linux makes the caller wait. A missing socket fails at once.
+fn connect(home: &McliHome) -> std::io::Result<UnixStream> {
+    let until = Instant::now() + QUEUE_WAIT;
+    loop {
+        match UnixStream::connect(home.socket()) {
+            Err(e) if e.kind() == ErrorKind::ConnectionRefused && Instant::now() < until => {
+                thread::sleep(Duration::from_millis(5));
+            }
+            stream => return stream,
+        }
+    }
+}
+
+/// Why an evaluation produced no verdict.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// The agent could not be reached, or answered 503.
+    Unreachable(String),
+    /// The agent answered, and no rule ran.
+    Refused(String),
+}
+
+/// `POST /v1/hooks/evaluate`. Blocking, with no async runtime.
+pub fn evaluate(home: &McliHome, request: &HookEvalRequest) -> Result<HookEvalResponse, Failure> {
+    let down = |e: std::io::Error| Failure::Unreachable(e.to_string());
+    let body = serde_json::to_vec(request).map_err(|e| Failure::Refused(e.to_string()))?;
+    let mut socket = connect(home).map_err(down)?;
+    socket.set_read_timeout(Some(TIMEOUT)).map_err(down)?;
+    socket.set_write_timeout(Some(TIMEOUT)).map_err(down)?;
+    let head = format!(
+        "POST /v1/hooks/evaluate HTTP/1.1\r\nHost: mcli\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    // A refusal can arrive before the whole body is taken, so read regardless.
+    let sent = socket
+        .write_all(head.as_bytes())
+        .and_then(|()| socket.write_all(&body));
+    let mut reply = Vec::new();
+    let read = socket.take(MAX_VERDICT).read_to_end(&mut reply);
+    let reply = String::from_utf8_lossy(&reply);
+    let Some((head, body)) = reply.split_once("\r\n\r\n") else {
+        let why = sent.err().or(read.err()).map(|e| e.to_string());
+        return Err(Failure::Unreachable(
+            why.unwrap_or_else(|| "incomplete reply".into()),
+        ));
+    };
+    match head.split_whitespace().nth(1) {
+        Some("200") => {
+            serde_json::from_str(body).map_err(|_| Failure::Refused("unreadable verdict".into()))
+        }
+        status => {
+            let message = serde_json::from_str::<ErrorBody>(body)
+                .map(|b| b.error.message)
+                .unwrap_or_default();
+            let status = status.unwrap_or("?");
+            let why = format!("{status} {message}");
+            Err(if status == "503" {
+                Failure::Unreachable(why)
+            } else {
+                Failure::Refused(why)
+            })
+        }
+    }
+}
 
 /// The component reports from `GET /v1/system/plumbing`.
 pub fn plumbing(home: &McliHome) -> Result<Vec<Value>, McliError> {
@@ -19,7 +93,7 @@ pub fn plumbing(home: &McliHome) -> Result<Vec<Value>, McliError> {
         )
         .hint("mcli agent stop, then mcli agent start")
     };
-    let mut socket = UnixStream::connect(home.socket()).map_err(|e| failed(e.to_string()))?;
+    let mut socket = connect(home).map_err(|e| failed(e.to_string()))?;
     socket
         .set_read_timeout(Some(TIMEOUT))
         .and_then(|()| socket.set_write_timeout(Some(TIMEOUT)))

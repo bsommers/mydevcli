@@ -116,3 +116,27 @@ Verify: `scripts/verify.sh`.
 Part A: every verb, rule, pattern, finding and capability resolves to a registered concept.
 Part B: removing the projection table changes nothing but the extra rules, and no upper-tier
 term is visible anywhere.
+
+## As built (part A, 2026-12-13)
+
+- Registry: `contracts/ontology/registry.json`, schema `contracts/schemas/concept-registry.json`,
+  loader and checks in `mcli-contracts` (`Registry`, `registry_breaking_changes`). Our IRIs are
+  stored relative to the base.
+- Base IRI: `contracts/ontology/config.json`; `MCLI_ONTOLOGY_BASE_IRI` overrides IRI expansion
+  (`base_iri`). `ontology_revision` hashes the registry with IRIs expanded by the configured
+  base, so changing the file changes it and the variable does not.
+- Enforcement is `Registry::check_document`, run by `mcli-conformance`. Schemas and `decode`
+  still accept documents without concepts. A revision other than the current one is accepted.
+- `combine` copies a rule's concepts onto its findings (`RulePolicy.concepts`) and sends the
+  snapshot's `ontology_revision`. Decisions do not change.
+- The lineage response has no schema yet (plan 13); only the golden `lineage.jsonld` carries
+  `mcli:concept` and `mcli:ontologyRevision`. No component emits telemetry or mediation
+  requests yet, so only their contracts carry the fields.
+- Added for the golden lineage nodes: `dev:source-file`, `dev:coding-agent`.
+
+Not done:
+- Turtle sources in `ontology/`, vendored BFO, CCO and PROV-O imports, their digests
+  (14-TC-12), and the PROV alignment check against a pinned CCO release. No CCO class is used
+  as a parent yet.
+- `NOTICE` attribution is written by hand; a test checks it names each source and licence.
+- 14-TC-10 compares with the last git tag and passes with a message while there is none.

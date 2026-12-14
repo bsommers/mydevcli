@@ -4,6 +4,7 @@
 mod compat;
 mod document;
 mod pack;
+mod registry;
 mod types;
 mod wire;
 
@@ -11,6 +12,7 @@ pub use compat::breaking_changes;
 pub use document::{
     decode, inspect, parse, read_limited, Fault, Kind, MAX_DEPTH, MAX_DOCUMENT_BYTES,
 };
+pub use registry::*;
 pub use types::*;
 
 /// Generated gRPC types for IF-04 and IF-11.

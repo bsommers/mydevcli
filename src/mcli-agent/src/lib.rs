@@ -4,6 +4,8 @@
 pub mod auth;
 pub mod client;
 pub mod daemon;
+pub mod fallback;
 pub mod lifecycle;
 pub mod paths;
+mod record;
 pub mod server;

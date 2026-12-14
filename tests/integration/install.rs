@@ -1,0 +1,342 @@
+//! Plan 04: bootstrap, uninstall and doctor against a throwaway account.
+
+#[path = "../support/mod.rs"]
+mod support;
+
+use serde_json::{json, Value};
+use support::{allow, script, snapshot, text, write, Sandbox};
+
+const THEIRS: &str = r#"{
+  "zeta": [1.50, "é"],
+  "hooks": {
+    "Stop": [{"hooks": [{"type": "command", "command": "their-stop"}]}],
+    "PreToolUse": [ {"matcher": "Bash", "hooks": [{"type": "command", "command": "theirs"}]} ]
+  },
+  "alpha": {"b": 1, "a": 2}
+}
+"#;
+
+fn run(sandbox: &Sandbox, args: &[&str]) -> std::process::Output {
+    sandbox.mcli(&sandbox.home(), args, b"")
+}
+
+fn ok(sandbox: &Sandbox, args: &[&str]) -> String {
+    let out = run(sandbox, args);
+    assert!(out.status.success(), "{args:?}: {}", text(&out));
+    text(&out)
+}
+
+fn settings(sandbox: &Sandbox) -> std::path::PathBuf {
+    sandbox.home().join(".claude/settings.json")
+}
+
+fn read(sandbox: &Sandbox) -> (String, Value) {
+    let raw = std::fs::read_to_string(settings(sandbox)).unwrap();
+    let value = serde_json::from_str(&raw).unwrap();
+    (raw, value)
+}
+
+fn ours(value: &Value, event: &str) -> Vec<Value> {
+    value["hooks"][event]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| {
+            g["hooks"][0]["args"]
+                .to_string()
+                .contains("ai:claude-code:")
+        })
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn settings_are_merged_not_replaced() {
+    let sandbox = Sandbox::new();
+    write(&settings(&sandbox), THEIRS);
+    ok(&sandbox, &["bootstrap"]);
+    let (raw, value) = read(&sandbox);
+    // What is not ours keeps its bytes and order.
+    assert!(raw.contains(r#"[1.50, "é"]"#), "{raw}");
+    assert!(raw.contains(r#"{"b": 1, "a": 2}"#), "{raw}");
+    assert!(
+        raw.contains("their-stop") && raw.contains(r#""command": "theirs""#),
+        "{raw}"
+    );
+    assert!(raw.find("zeta").unwrap() < raw.find("alpha").unwrap());
+    for (event, phase) in [("PreToolUse", "pre"), ("PostToolUse", "post")] {
+        let groups = ours(&value, event);
+        assert_eq!(groups.len(), 1, "{raw}");
+        let hook = &groups[0]["hooks"][0];
+        assert_eq!(hook["type"], "command");
+        assert!(hook["command"].as_str().unwrap().ends_with("/mcli"));
+        assert_eq!(
+            hook["args"],
+            json!([
+                "hook",
+                "--home",
+                sandbox.mcli_home(),
+                format!("ai:claude-code:{phase}")
+            ])
+        );
+        assert!(hook.get("onFailure").is_none(), "nothing fails closed yet");
+    }
+    let once = snapshot(&sandbox.home());
+    ok(&sandbox, &["bootstrap"]);
+    assert_eq!(snapshot(&sandbox.home()), once, "idempotent");
+}
+
+#[test]
+fn the_hook_fails_closed_where_the_policy_says_so() {
+    let sandbox = Sandbox::new();
+    write(&settings(&sandbox), "{}\n");
+    sandbox.critical(&sandbox.home());
+    ok(&sandbox, &["bootstrap"]);
+    let (_, value) = read(&sandbox);
+    assert_eq!(
+        ours(&value, "PreToolUse")[0]["hooks"][0]["onFailure"],
+        "block"
+    );
+}
+
+// 04-TC-06
+#[test]
+fn unusable_settings_are_left_alone_and_nothing_else_is_installed() {
+    for bad in [
+        "{ \"hooks\": { // comment\n } }",
+        "[1]",
+        r#"{"hooks": []}"#,
+        r#"{"hooks": {"PreToolUse": {}}}"#,
+        r#"{"hooks": {}, "hooks": {}}"#,
+    ] {
+        let sandbox = Sandbox::new();
+        write(&settings(&sandbox), bad);
+        let before = snapshot(&sandbox.home());
+        let out = run(&sandbox, &["bootstrap"]);
+        assert_eq!(out.status.code(), Some(1), "{bad}: {}", text(&out));
+        assert!(text(&out).contains("settings.json"), "{}", text(&out));
+        assert_eq!(snapshot(&sandbox.home()), before, "{bad}");
+        assert!(!sandbox.mcli_home().join("hooks").exists());
+    }
+}
+
+// 04-TC-06
+#[test]
+fn a_hand_edit_survives_uninstall() {
+    let sandbox = Sandbox::new();
+    write(&settings(&sandbox), THEIRS);
+    ok(&sandbox, &["bootstrap"]);
+    let (raw, _) = read(&sandbox);
+    write(
+        &settings(&sandbox),
+        &raw.replace("\"alpha\"", "\"mine\": true,\n  \"alpha\""),
+    );
+    ok(&sandbox, &["bootstrap"]);
+    ok(&sandbox, &["uninstall"]);
+    let (raw, value) = read(&sandbox);
+    assert_eq!(value["mine"], true, "{raw}");
+    assert!(!raw.contains("ai:claude-code"), "{raw}");
+    assert!(
+        raw.contains("their-stop") && raw.contains("theirs"),
+        "{raw}"
+    );
+}
+
+#[test]
+fn dry_runs_change_nothing_and_uninstall_restores_every_byte() {
+    let sandbox = Sandbox::new();
+    write(&sandbox.home().join(".claude/keep"), "x");
+    write(
+        &sandbox.home().join(".gitconfig"),
+        "[user]\n\tname = me # mine\n",
+    );
+    let before = snapshot(&sandbox.home());
+    let mcli_before = snapshot(&sandbox.mcli_home());
+
+    let plan = ok(&sandbox, &["bootstrap", "--dry-run"]);
+    assert!(
+        plan.contains("settings.json") && plan.contains(".gitconfig"),
+        "{plan}"
+    );
+    assert_eq!(snapshot(&sandbox.home()), before);
+    assert_eq!(snapshot(&sandbox.mcli_home()), mcli_before);
+
+    ok(&sandbox, &["bootstrap"]);
+    assert!(settings(&sandbox).exists());
+    let state: Value =
+        serde_json::from_slice(&std::fs::read(sandbox.mcli_home().join("install.json")).unwrap())
+            .unwrap();
+    let gitconfig = state["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"].as_str().unwrap().ends_with(".gitconfig"))
+        .unwrap()
+        .clone();
+    assert_eq!(gitconfig["prior_sha256"].as_str().unwrap().len(), 64);
+    assert!(gitconfig["backup"].is_string());
+    assert!(state["previous_hooks_path"].is_null());
+
+    let installed = snapshot(&sandbox.home());
+    ok(&sandbox, &["uninstall", "--dry-run"]);
+    assert_eq!(snapshot(&sandbox.home()), installed);
+
+    ok(&sandbox, &["uninstall"]);
+    assert_eq!(snapshot(&sandbox.home()), before);
+    assert_eq!(snapshot(&sandbox.mcli_home()), mcli_before);
+    assert!(ok(&sandbox, &["uninstall"]).contains("nothing"));
+}
+
+#[test]
+fn without_claude_code_only_git_is_wired() {
+    let sandbox = Sandbox::new();
+    ok(&sandbox, &["bootstrap"]);
+    assert!(!sandbox.home().join(".claude").exists());
+    ok(&sandbox, &["uninstall"]);
+    ok(&sandbox, &["bootstrap", "--surface", "claude-code"]);
+    assert!(settings(&sandbox).exists());
+    assert!(!sandbox.home().join(".gitconfig").exists());
+    let out = run(&sandbox, &["bootstrap", "--surface", "cursor"]);
+    assert!(!out.status.success(), "{}", text(&out));
+}
+
+#[test]
+fn a_symlinked_settings_file_stays_a_symlink() {
+    let sandbox = Sandbox::new();
+    let real = sandbox.path("user/dotfiles/claude.json");
+    write(&real, "{}\n");
+    std::fs::create_dir_all(sandbox.home().join(".claude")).unwrap();
+    std::os::unix::fs::symlink(&real, settings(&sandbox)).unwrap();
+    ok(&sandbox, &["bootstrap"]);
+    assert!(settings(&sandbox).is_symlink());
+    assert!(std::fs::read_to_string(&real)
+        .unwrap()
+        .contains("ai:claude-code"));
+    ok(&sandbox, &["uninstall"]);
+    assert_eq!(std::fs::read_to_string(&real).unwrap(), "{}\n");
+}
+
+fn doctor(sandbox: &Sandbox, cwd: &std::path::Path) -> (Option<i32>, Vec<Value>) {
+    let out = sandbox.mcli(cwd, &["doctor", "--json"], b"");
+    let report: Value =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{}", text(&out)));
+    (
+        out.status.code(),
+        report["checks"].as_array().unwrap().clone(),
+    )
+}
+
+fn failures(checks: &[Value]) -> Vec<&Value> {
+    checks.iter().filter(|c| c["status"] == "fail").collect()
+}
+
+#[test]
+fn doctor_passes_a_good_install_and_names_fixes() {
+    let sandbox = Sandbox::new();
+    write(&settings(&sandbox), "{}\n");
+    let repo = sandbox.repo("r");
+
+    let (code, checks) = doctor(&sandbox, &repo);
+    assert_eq!(code, Some(1), "nothing is installed: {checks:?}");
+    for check in failures(&checks) {
+        assert!(check["fix"].as_str().unwrap().contains("mcli "), "{check}");
+    }
+
+    ok(&sandbox, &["bootstrap"]);
+    sandbox.fake_daemon(allow());
+    let (code, checks) = doctor(&sandbox, &repo);
+    assert!(
+        failures(&checks).iter().all(|c| c["check"] == "daemon"),
+        "{checks:?}"
+    );
+    let names: Vec<&str> = checks.iter().filter_map(|c| c["check"].as_str()).collect();
+    for name in ["daemon", "versions", "git", "claude-code", "repository"] {
+        assert!(names.contains(&name), "{names:?}");
+    }
+    let _ = code;
+
+    write(&settings(&sandbox), r#"{"disableAllHooks": true}"#);
+    let (_, checks) = doctor(&sandbox, &repo);
+    assert!(
+        failures(&checks)
+            .iter()
+            .any(|c| c["check"] == "claude-code"),
+        "{checks:?}"
+    );
+
+    let out = sandbox.mcli(&repo, &["doctor"], b"");
+    for line in text(&out).lines().filter(|l| l.starts_with("FAIL")) {
+        assert!(line.contains("fix: "), "{line}");
+    }
+}
+
+// 04-TC-02
+#[test]
+fn doctor_reports_a_repo_that_overrides_the_hooks_path() {
+    let sandbox = Sandbox::new();
+    ok(&sandbox, &["bootstrap", "--surface", "git"]);
+    let repo = sandbox.repo("r");
+    script(&repo.join(".husky/pre-commit"), "true");
+    sandbox.git_ok(&repo, &["config", "core.hooksPath", ".husky/_"]);
+    script(
+        &repo.join(".husky/_/pre-commit"),
+        "sh \"$(dirname \"$0\")/../pre-commit\"",
+    );
+
+    let (code, checks) = doctor(&sandbox, &repo);
+    assert_eq!(code, Some(1));
+    let check = checks.iter().find(|c| c["check"] == "repository").unwrap();
+    assert_eq!(check["status"], "fail", "{check}");
+    let fix = check["fix"].as_str().unwrap();
+    assert!(fix.contains(".husky/pre-commit"), "{fix}");
+
+    // Running the fix covers the repo.
+    let mut shell = sandbox.command("sh");
+    shell.args(["-c", fix]).current_dir(&repo);
+    assert!(support::feed(shell, b"").status.success());
+    let (_, checks) = doctor(&sandbox, &repo);
+    let check = checks.iter().find(|c| c["check"] == "repository").unwrap();
+    assert_eq!(check["status"], "ok", "{check}");
+}
+
+#[test]
+fn an_mcli_home_reached_through_a_symlink_installs_twice_and_leaves_nothing() {
+    let sandbox = Sandbox::new();
+    let link = sandbox.path("link");
+    std::os::unix::fs::symlink(sandbox.mcli_home(), &link).unwrap();
+    let run = |verb: &str| {
+        let mut command = sandbox.command(support::MCLI);
+        command.arg(verb).env("MCLI_HOME", &link);
+        let out = support::feed(command, b"");
+        assert!(out.status.success(), "{}", text(&out));
+    };
+    let before = snapshot(&sandbox.mcli_home());
+    run("bootstrap");
+    run("bootstrap");
+    run("uninstall");
+    assert_eq!(snapshot(&sandbox.mcli_home()), before);
+    assert!(!sandbox.home().join(".gitconfig").exists());
+}
+
+#[test]
+fn a_dangling_settings_symlink_is_left_alone() {
+    let sandbox = Sandbox::new();
+    std::fs::create_dir_all(sandbox.home().join(".claude")).unwrap();
+    std::os::unix::fs::symlink("/nonexistent/claude.json", settings(&sandbox)).unwrap();
+    let out = run(&sandbox, &["bootstrap"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("dangling"), "{}", text(&out));
+    assert!(settings(&sandbox).is_symlink());
+}
+
+#[test]
+fn an_edited_git_config_keeps_the_edit_and_gets_its_hooks_path_back() {
+    let sandbox = Sandbox::new();
+    let git = |args: &[&str]| sandbox.git_ok(&sandbox.home(), args);
+    git(&["config", "--global", "core.hooksPath", "~/hooks"]);
+    ok(&sandbox, &["bootstrap"]);
+    git(&["config", "--global", "alias.st", "status"]);
+    ok(&sandbox, &["uninstall"]);
+    assert_eq!(git(&["config", "--global", "core.hooksPath"]), "~/hooks\n");
+    assert_eq!(git(&["config", "--global", "alias.st"]), "status\n");
+}

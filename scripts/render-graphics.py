@@ -71,7 +71,7 @@ def architecture():
     s.text(1135, 66, "(Go, optional)", 13, DIM)
 
     # request path
-    node(45, 100, 180, 64, ["git and assistant", "shims [04]"], True)
+    node(45, 100, 180, 64, ["git and assistant", "shims [04]"])
     node(385, 100, 170, 64, ["mcli-agent", "daemon [03]"], False)
     node(605, 100, 130, 64, ["rule engine", "[06]"], True)
     node(785, 100, 145, 64, ["packs and", "mcli.lock [07]"], True)
@@ -79,7 +79,7 @@ def architecture():
     node(1040, 222, 190, 64, ["MCP Forge [19]"], True)
     node(1040, 322, 190, 64, ["mediator [20]"], True)
 
-    s.arrow([(225, 132), (385, 132)], True)
+    s.arrow([(225, 132), (385, 132)])
     s.text(305, 122, "IF-06 unix socket", 13)
     s.arrow([(555, 132), (605, 132)], True)
     s.arrow([(735, 132), (785, 132)], True)
@@ -90,6 +90,9 @@ def architecture():
     s.text(770, 245, "IF-03", 13)
     s.arrow([(440, 164), (440, 354), (1040, 354)], True)
     s.text(770, 345, "IF-04", 13)
+
+    node(150, 205, 200, 54, ["mcli-telemetry [05]"])
+    s.arrow([(405, 164), (405, 232), (350, 232)])
 
     # built crates
     node(150, 462, 160, 46, ["mcli CLI"])

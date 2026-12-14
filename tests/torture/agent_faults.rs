@@ -83,6 +83,7 @@ impl Evaluator for Faulty {
                     message: "found".into(),
                     path: None,
                     line: None,
+                    concepts: Vec::new(),
                 },
                 verdict: Decision::Deny,
                 patch: None,
@@ -125,11 +126,13 @@ fn rule(evaluator: &str, mode: Mode, on_unavailable: OnUnavailable) -> RulePolic
         mode,
         on_unavailable,
         remediation_pattern: None,
+        concepts: Vec::new(),
     }
 }
 
 fn snapshot(rules: &[(&str, RulePolicy)]) -> Arc<PolicySnapshot> {
     Arc::new(PolicySnapshot {
+        ontology_revision: "sha256:test".into(),
         revision: "rev-1".into(),
         rules: rules
             .iter()

@@ -1,0 +1,60 @@
+{
+  "files": {
+    "src/users.ts": "let a = 0;\nlet b = 0;\n"
+  },
+  "input": {
+    "session_id": "abc123",
+    "transcript_path": "/x.jsonl",
+    "cwd": "${WS}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "${WS}/src/users.ts",
+      "old_string": "b = 0",
+      "new_string": "b = 2",
+      "replace_all": false
+    },
+    "tool_use_id": "toolu_01"
+  },
+  "daemon": {
+    "status": 200,
+    "body": {
+      "api_version": "v1",
+      "request_id": "x",
+      "decision": "patch",
+      "mode": "enforce",
+      "findings": [
+        {
+          "rule_id": "sec/sql",
+          "severity": "high",
+          "message": "string-built SQL",
+          "path": "src/users.ts",
+          "line": 2
+        }
+      ],
+      "patch": {
+        "unified_diff": "--- a/src/users.ts\n+++ b/src/users.ts\n@@ -1 +1 @@\n-x\n+y\n",
+        "base_sha256": "00"
+      },
+      "remediation_pattern": null,
+      "escalation": null,
+      "degraded": [],
+      "config_revision": "rev-0"
+    }
+  },
+  "expect": {
+    "exit": 2,
+    "trigger": "PreToolUse",
+    "payload": {
+      "kind": "file_write",
+      "path": "src/users.ts",
+      "content": "let a = 0;\nlet b = 2;\n"
+    },
+    "stdout": "",
+    "stderr": [
+      "+++ b/src/users.ts",
+      "+y"
+    ]
+  }
+}

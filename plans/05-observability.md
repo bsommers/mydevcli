@@ -73,3 +73,32 @@ Verify: `scripts/verify.sh`.
 ## Done when
 The canary suite passes, `mcli telemetry show` matches what the test collector received, and
 a measured baseline is committed.
+
+## As built (2026-12-13)
+
+- Crate `mcli-telemetry`: `scrub`, the sealed SQLite queue, the `EventSink` writer thread and
+  the OTLP/HTTP JSON exporter. `mcli-agent` records each hook evaluation (`record.rs`) and
+  runs the writer and export threads. TC-01..08 pass on Linux; macOS is left to CI.
+- `scrub(raw, &Keys)` takes the key, since it computes `developer_id` and `repo_id`. It
+  destructures `RawEvent` without `..`, so a new field does not compile until someone decides
+  what of it leaves (TC-02).
+- Export is configured in `~/.mcli/telemetry/config.json`
+  (`{"export": true, "endpoint": "https://...", "flush_secs": [30, 60]}`). `OTEL_*` variables
+  are ignored. Plain `http` is accepted for loopback only, and redirects are not followed.
+- `mcli telemetry off` stops export; events are still recorded on the machine.
+- A log record body is the stored envelope, byte for byte what `telemetry show` prints. Spans
+  and metrics are derived from envelopes and totals, and are best effort. HTTP 400 drops the
+  batch and counts it; other failures are retried with backoff up to 10 minutes.
+- A lost event adds `telemetry` to `degraded` on later responses (writes happen after the
+  answer). Dropping the oldest at the cap is counted but does not mark responses.
+- `deny.toml` now allows `ISC` and `CDLA-Permissive-2.0`, for TLS. It needs the owner's review.
+- Baseline: [`docs/benchmarks.md`](../docs/benchmarks.md). G2 is unchanged.
+
+Not done:
+- OS keychain. The key is always the 0600 file, so the `telemetry` component always reports
+  `degraded`. An organisation key for `developer_id` has no source yet.
+- Events other than `hook.evaluated`: nothing else emits yet (verbs, config, sync). Shadow-mode
+  findings are not recorded, because `combine` drops them; plan 06 needs them.
+- Metrics for components that do not exist yet (packs, ontology, MCP, mediation, EA, ingest,
+  `mcli.prov.graph_ingest_lag_ms`).
+- TC-04's full disk is simulated with SQLite's page limit, not a real `ENOSPC`.

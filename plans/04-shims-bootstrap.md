@@ -110,3 +110,41 @@ Verify: `scripts/verify.sh --tier integration,system,security,perf`.
 ## Done when
 On a clean account: bootstrap, commit in a repo with existing hooks, see the request in the agent's log,
 uninstall, and the configuration is byte-identical to before.
+
+## As built (2026-12-13)
+TC-01..11 pass on Linux with the limits below; macOS is left to CI. Git and Claude Code only.
+No adapter was run against a live Claude Code: the fixtures are built from its hook
+documentation, not recorded.
+
+**Decisions this plan left open**
+- *Workspace class.* `policy-fallback.json` is `{"api_version":"v1","classes":{name:
+  "warn"|"fail_closed"},"workspaces":{absolute path: class}}`. A workspace takes the class of its
+  nearest listed ancestor, else `standard`. The daemon writes `standard: warn`,
+  `critical: fail_closed` and no workspaces, only if the file is absent: there is no signed
+  policy to derive it from before plan 07. No file means warn; a damaged one fails closed.
+- *Exit codes.* A blocked git hook exits 1. A blocked Claude Code hook exits 2, because Claude
+  Code treats 1 as non-blocking.
+- *Staged symlink leaving the repo.* The daemon still refuses it. The shim then resends without
+  symlinks, so the other files are checked, and applies the fail policy to the symlinks. Paths
+  that are not UTF-8 or exceed 1024 characters are handled the same way.
+- *Patch verdicts* block and show the diff (D18); the adapter does not rewrite tool input.
+- *Files outside the Claude Code project* are refused by the daemon, so standard workspaces warn
+  and critical ones block.
+- *Allow* prints nothing, never `permissionDecision: allow`, which would skip the user's prompt.
+- *Previous global hooks path.* When one existed, only it is chained: git was not running the
+  repo's `.git/hooks` then either.
+- `pre-merge-commit` runs the `git:pre-commit` check, because merges bypass `pre-commit`.
+- `doctor` can only report the repository it is run in as uncovered.
+- Added: `mcli hook --home <dir>`, which installed hooks use so the environment cannot redirect
+  them.
+
+**Limits**
+- TC-10: `verify.sh` builds unoptimised and allows 100 ms. The 10 ms budget is asserted with
+  `cargo test --release --test hook_latency` (measured p95: 3.6 ms assistant with 200 KiB,
+  2.6 ms git).
+- A shim fallback is shown and listed in `degraded`, but no counter records it (G6) until
+  plan 05. No PROV-O is recorded yet (G15, plan 13).
+- `run/agent.log` gets one line per evaluation and is not rotated.
+- Deleting `policy-fallback.json`, `--no-verify` and `disableAllHooks` all get round the shims;
+  they are guardrails.
+- Not done: remaining adapters (task 6).

@@ -4,6 +4,7 @@ name: golden/appsec
 version: 1.0.0
 class: security
 domains: [payments]
+ontology_revision: sha256:c56462d4cfbb3f014491b2221d60d10d2367f54cd850c9149263361084d884a6
 rules:
   - id: sec/no-raw-sql
     engine: treesitter
@@ -17,5 +18,6 @@ rules:
     on_unavailable: fail_closed
     triggers: [PreToolUse, PostToolUse, "git:pre-commit"]
     remediation_pattern: db/find-by-id
+    concepts: [sec:sql-injection]
 patterns:
-  - { id: db/find-by-id, version: 1.0.0, params: patterns/find-user/params.json, files: patterns/find-user/template }
+  - { id: db/find-by-id, version: 1.0.0, params: patterns/find-user/params.json, files: patterns/find-user/template, concepts: [sec:parameterized-query, payments:customer-record] }

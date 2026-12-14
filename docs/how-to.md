@@ -42,4 +42,5 @@ MCLI_LOG=debug cargo run -q -p mcli-cli -- paths
 cat target/verify/*/fail.txt
 ```
 
-There is no telemetry to inspect yet (plan 05).
+`mcli telemetry tail` follows hook events, and `mcli stats` gives totals. The agent log is
+`<mcli home>/run/agent.log`.

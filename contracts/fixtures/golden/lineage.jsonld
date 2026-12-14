@@ -3,18 +3,28 @@
     "prov": "http://www.w3.org/ns/prov#",
     "mcli": "https://mcli.invalid/ns#"
   },
+  "mcli:ontologyRevision": "sha256:c56462d4cfbb3f014491b2221d60d10d2367f54cd850c9149263361084d884a6",
   "@graph": [
     {
       "@id": "urn:mcli:entity:sha256:8d3316a1023f78996b629c8b61ea5e73023707f434afa1c1fdba88e2dfa9a494",
-      "@type": "prov:Entity"
+      "@type": "prov:Entity",
+      "mcli:concept": [
+        "dev:source-file"
+      ]
     },
     {
       "@id": "urn:mcli:pack:golden/appsec@1.0.0",
-      "@type": "prov:Entity"
+      "@type": "prov:Entity",
+      "mcli:concept": [
+        "pack:golden.appsec.1.0.0"
+      ]
     },
     {
       "@id": "urn:mcli:activity:golden-1",
       "@type": "prov:Activity",
+      "mcli:concept": [
+        "dev:hook-evaluation"
+      ],
       "prov:used": [
         {
           "@id": "urn:mcli:entity:sha256:8d3316a1023f78996b629c8b61ea5e73023707f434afa1c1fdba88e2dfa9a494"
@@ -30,6 +40,9 @@
     {
       "@id": "urn:mcli:entity:sha256:5fb0d75cd165c0c1e46662fea7ad7e03dd49a2ee0457564f8ad5ebf5aec140e2",
       "@type": "prov:Entity",
+      "mcli:concept": [
+        "dev:source-file"
+      ],
       "prov:wasGeneratedBy": {
         "@id": "urn:mcli:activity:golden-1"
       },
@@ -39,7 +52,10 @@
     },
     {
       "@id": "urn:mcli:agent:claude-code",
-      "@type": "prov:SoftwareAgent"
+      "@type": "prov:SoftwareAgent",
+      "mcli:concept": [
+        "dev:coding-agent"
+      ]
     }
   ]
 }

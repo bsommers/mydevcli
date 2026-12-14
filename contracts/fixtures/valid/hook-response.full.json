@@ -9,7 +9,10 @@
       "severity": "high",
       "message": "Query built by concatenation",
       "path": "src/db.ts",
-      "line": 2
+      "line": 2,
+      "concepts": [
+        "sec:sql-injection"
+      ]
     }
   ],
   "patch": {
@@ -24,5 +27,6 @@
   "degraded": [
     "mediator: not configured"
   ],
-  "config_revision": "rev-0"
+  "config_revision": "rev-0",
+  "ontology_revision": "sha256:abababababababababababababababababababababababababababababababab"
 }

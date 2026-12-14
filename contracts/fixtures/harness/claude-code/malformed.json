@@ -1,0 +1,26 @@
+{
+  "input_raw": "{\"session_id\": \"abc\", \"hook_event_na",
+  "daemon": {
+    "status": 200,
+    "body": {
+      "api_version": "v1",
+      "request_id": "x",
+      "decision": "allow",
+      "mode": "enforce",
+      "findings": [],
+      "patch": null,
+      "remediation_pattern": null,
+      "escalation": null,
+      "degraded": [],
+      "config_revision": "rev-0"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "no_request": true,
+    "stdout_json": [
+      "systemMessage",
+      "no rule was checked"
+    ]
+  }
+}

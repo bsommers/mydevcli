@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt;
@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mcli_agent::auth::SystemPeer;
+use mcli_agent::daemon::raise_fd_limit;
 use mcli_agent::lifecycle::{running, stop, Instance};
 use mcli_agent::server::{serve, ServerConfig, MAX_BODY};
 use mcli_core::{Env, McliHome};
@@ -36,6 +37,8 @@ fn home_at(root: &Path) -> McliHome {
 
 /// Socket paths are limited to about 100 bytes.
 fn temp_home() -> (tempfile::TempDir, McliHome) {
+    // 200 clients and the other tests share this process.
+    raise_fd_limit();
     let mut dir = tempfile::tempdir().unwrap();
     if dir.path().as_os_str().len() >= 60 {
         dir = tempfile::tempdir_in("/tmp").unwrap();
@@ -45,6 +48,7 @@ fn temp_home() -> (tempfile::TempDir, McliHome) {
 }
 
 async fn run_daemon(instance: Instance) {
+    raise_fd_limit();
     let listener = instance.listen().unwrap();
     println!("MCLI serving");
     let config = ServerConfig {
@@ -110,8 +114,22 @@ fn serving(child: &mut Owned) -> bool {
     panic!("child said nothing");
 }
 
+/// BSD kernels refuse a connection when the accept queue is full (macOS: 128);
+/// Linux makes the caller wait.
+fn connect_queued(socket: &Path) -> UnixStream {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        match UnixStream::connect(socket) {
+            Err(e) if e.kind() == ErrorKind::ConnectionRefused && Instant::now() < until => {
+                thread::sleep(Duration::from_millis(5));
+            }
+            stream => return stream.unwrap(),
+        }
+    }
+}
+
 fn exchange(socket: &Path, request: &str) -> String {
-    let mut stream = UnixStream::connect(socket).unwrap();
+    let mut stream = connect_queued(socket);
     stream
         .set_read_timeout(Some(Duration::from_secs(30)))
         .unwrap();

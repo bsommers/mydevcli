@@ -11,6 +11,14 @@
 | `proto/` | mediation (IF-04), discovery (IF-11) |
 | `fixtures/valid`, `fixtures/invalid` | one example or fault per file |
 | `fixtures/golden` | one rule, fix, input file, expected response and lineage |
+| `ontology/` | concept registry and its base IRI |
+
+## Concepts
+
+Packs, manifests, findings, telemetry and mediation messages have optional `concepts` and
+`ontology_revision` fields that name entries in the registry. `mcli-conformance` checks them; the
+schemas do not require them, and they never change a decision
+([plan 14](../plans/14-ontology-projection.md), part A).
 
 ## Loading untrusted documents
 

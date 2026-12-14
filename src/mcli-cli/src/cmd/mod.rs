@@ -1,10 +1,18 @@
 //! The command tree. Each plan adds its commands here.
 
-mod agent;
+pub(crate) mod agent;
+mod doctor;
 mod paths;
+mod stats;
+mod telemetry;
+
+use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use mcli_core::{Env, McliError};
+
+use crate::install::{self, Account};
+use crate::{exit, hook, Outcome};
 
 #[derive(Parser)]
 #[command(name = "mcli", bin_name = "mcli", version, about)]
@@ -20,6 +28,54 @@ pub enum Command {
         #[command(subcommand)]
         action: agent::Action,
     },
+    /// Answer one git or assistant hook (run by the hooks `bootstrap` installs)
+    Hook {
+        /// git:pre-commit, git:pre-push, ai:<harness>:pre or ai:<harness>:post
+        event: String,
+        /// What git passes to the hook
+        args: Vec<String>,
+        /// The mcli home the hook was installed for
+        #[arg(long)]
+        home: Option<PathBuf>,
+    },
+    /// Wire git and AI assistants to the agent
+    Bootstrap {
+        /// Show what would change
+        #[arg(long)]
+        dry_run: bool,
+        /// git, claude-code; default: git and each assistant present
+        #[arg(long, value_delimiter = ',')]
+        surface: Vec<String>,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Totals from the local event store
+    Stats {
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Undo `bootstrap`
+    Uninstall {
+        /// Show what would change
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check the daemon and each surface
+    Doctor {
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// See and control what is recorded and sent
+    Telemetry {
+        #[command(subcommand)]
+        action: telemetry::Action,
+    },
     /// Show where mcli keeps its state
     Paths {
         /// Print JSON
@@ -29,11 +85,48 @@ pub enum Command {
 }
 
 impl Command {
-    /// Returns what to print on stdout.
-    pub fn run(self, env: &dyn Env) -> Result<String, McliError> {
+    pub fn run(self, env: &dyn Env) -> Result<Outcome, McliError> {
+        let done = |stdout| Ok(Outcome::success(stdout));
+        // Bootstrap and uninstall report lines; `--json` wraps them (G12).
+        let report = |json: bool, dry_run: bool, text: String| {
+            done(if json {
+                let lines: Vec<&str> = text.lines().collect();
+                format!(
+                    "{}\n",
+                    serde_json::json!({"dry_run": dry_run, "lines": lines})
+                )
+            } else {
+                text
+            })
+        };
         match self {
-            Command::Agent { action } => agent::run(env, action),
-            Command::Paths { json } => paths::run(env, json),
+            Command::Agent { action } => done(agent::run(env, action)?),
+            Command::Paths { json } => done(paths::run(env, json)?),
+            Command::Hook { event, args, home } => {
+                Ok(hook::run(env, home.as_deref(), &event, &args))
+            }
+            Command::Bootstrap {
+                dry_run,
+                surface,
+                json,
+            } => {
+                let text = install::bootstrap(&Account::resolve(env)?, &surface, dry_run)?;
+                report(json, dry_run, text)
+            }
+            Command::Uninstall { dry_run, json } => {
+                let text = install::uninstall(&Account::resolve(env)?, dry_run)?;
+                report(json, dry_run, text)
+            }
+            Command::Doctor { json } => {
+                let (stdout, passed) = doctor::run(env, json)?;
+                let code = if passed { exit::OK } else { exit::FAILED };
+                Ok(Outcome {
+                    code,
+                    ..Outcome::success(stdout)
+                })
+            }
+            Command::Stats { json } => done(stats::run(env, json)?),
+            Command::Telemetry { action } => done(telemetry::run(env, action)?),
         }
     }
 }

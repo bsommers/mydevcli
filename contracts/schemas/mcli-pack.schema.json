@@ -135,6 +135,16 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$",
             "maxLength": 200
+          },
+          "concepts": {
+            "type": "array",
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9.]*:[a-z0-9][a-z0-9_.-]*$",
+              "maxLength": 96
+            }
           }
         },
         "if": {
@@ -189,6 +199,16 @@
               "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
             },
             "maxItems": 64
+          },
+          "concepts": {
+            "type": "array",
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9.]*:[a-z0-9][a-z0-9_.-]*$",
+              "maxLength": 96
+            }
           }
         }
       },
@@ -241,6 +261,10 @@
           }
         }
       }
+    },
+    "ontology_revision": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
     }
   }
 }

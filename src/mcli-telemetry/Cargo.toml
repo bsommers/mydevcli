@@ -1,0 +1,32 @@
+[package]
+name = "mcli-telemetry"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+mcli-contracts = { path = "../mcli-contracts" }
+mcli-core = { path = "../mcli-core" }
+ring = "0.17"
+rustix = { version = "1", features = ["process"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "telemetry_canary"
+path = "../../tests/security/telemetry_canary.rs"
+
+[[test]]
+name = "telemetry_wal"
+path = "../../tests/integration/telemetry_wal.rs"
+
+[[test]]
+name = "telemetry_faults"
+path = "../../tests/torture/telemetry_faults.rs"

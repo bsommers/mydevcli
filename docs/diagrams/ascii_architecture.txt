@@ -3,8 +3,9 @@
   git / assistant                                        +--------------------+
         |                                        IF-02   | pack registry [18] |
         v                                      .........>+--------------------+
-  : shims [04] :..IF-06..> : mcli-agent [03] : . IF-03 ..> : MCP Forge [19]   :
+  | shims [04] |--IF-06--> : mcli-agent [03] : . IF-03 ..> : MCP Forge [19]   :
                                 |            . IF-04 ..> : mediator [20]     :
+          | telemetry [05] | <--+
                                 v
                       : rule engine [06] : --> : packs, lock [07] :
 

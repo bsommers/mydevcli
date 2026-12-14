@@ -5,18 +5,22 @@
 `mcli` should feel like one quiet tool. Tooling, ontology, extensibility and integrations stay
 behind it.
 
-**Status: this page describes the design.** Today only `mcli paths`, the contracts,
-`mcli-conformance`, `mcli-mock` and the [agent daemon](running.md#agent-daemon) exist. Setup,
-hooks and rules are planned, so none of the steps below can be run yet. The links point to the plan for each part.
+**Status: this page describes the design, and only part of it is built.** `bootstrap`,
+`uninstall`, `doctor`, the git and Claude Code hooks, the [agent](running.md#agent-daemon), and
+local `stats` and `telemetry` exist. There are no rules yet, so every checked request is allowed
+and the Fix and Stop outcomes below cannot happen through rules. Only Claude Code and git are
+wired; Linux is verified, macOS is not; nothing has been run against a live Claude Code session.
+The links point to the plan for each part.
 
 ![The planned developer experience](diagrams/developer-experience.svg)
 
 ## A day in the life
 
-1. **Once.** You run the setup step (`bootstrap`). It connects git and your AI assistant, keeps
+1. **Once.** You run the setup step (`bootstrap`, built). It connects git and Claude Code, keeps
    the hooks your repo already had, and backs up what it changes
    ([plan 04](../plans/04-shims-bootstrap.md)).
-2. **Morning.** You open a repo and work. There is nothing to start or update by hand.
+2. **Morning.** You open a repo and work. There is nothing to start by hand (a hook starts
+   the agent); updating rules is planned.
 3. **Your assistant writes code.** The same rules apply to its actions as to yours. If it
    writes something a rule can fix, it gets the diff back
    ([plan 06](../plans/06-rule-engine.md)).
@@ -30,12 +34,15 @@ hooks and rules are planned, so none of the steps below can be run yet. The link
 ## Verbs by role
 
 One small set of verbs follows each role's lifecycle
-([plan 24](../plans/24-lifecycle-verbs.md)). **All of them are planned; none can be run yet.**
-Packs add rules and patterns behind these verbs, not new verbs.
+([plan 24](../plans/24-lifecycle-verbs.md)). **Only `bootstrap` can be run today; the rest are
+planned.**
+Packs add rules and patterns behind these verbs, not new verbs. Dependency and vulnerability
+scanning and waivers are planned as policy-as-code, with manual override where a policy allows
+it ([plan 25](../plans/25-policy-as-code.md)).
 
 | Role | Verbs (planned) | Typical use |
 |---|---|---|
-| Developer | bootstrap, check, remediate, test, commit, push, explain | set up once; check and fix a change, then send it |
+| Developer | bootstrap (built), check, remediate, test, commit, push, explain | set up once; check and fix a change, then send it |
 | Engineer | the developer's, plus scan | the same, and find problems across a whole repo |
 | Architect | check, scan, report, explain | see whether code follows the approved patterns |
 | Enterprise architect | scan, report, explain | see technology choices and drift, with their sources |
@@ -44,15 +51,16 @@ Packs add rules and patterns behind these verbs, not new verbs.
 Publishing and pinning rules (packs, lock, sync), the capability catalog and lineage keep their
 own commands.
 
-Commit and push wrap git for a person at a terminal. They ask before acting, run all your
-hooks, and are never run by a hook or an AI assistant.
+You or your AI assistant may run any verb, including commit and push. Those run all your repo's
+hooks and never use `--no-verify` or force. Hooks and shims never commit or change the git index
+on their own, and the history records which agent acted on whose behalf.
 
 ## The three outcomes
 
 | What happens | What you see |
 |---|---|
 | **Pass** | nothing; your command or assistant carries on |
-| **Fix** | the reason and a diff. At commit time the commit is blocked; `mcli` never edits your commit or the git index |
+| **Fix** | the reason and a diff. At commit time the commit is blocked; a hook never edits your commit or the git index |
 | **Stop** | a refusal with a reason, for example an assistant reading a secrets file or calling an unapproved tool server |
 
 New rules are meant to start by only recording (`shadow`), then warning, before they can block.
@@ -80,17 +88,17 @@ The system that carries this is described in [Architecture](architecture.md).
 
 ## Escape hatches
 
-Easy also means you can see what it did and get out of the way. All of these are planned.
+Easy also means you can see what it did and get out of the way.
 
 | Need | Way out |
 |---|---|
-| Skip a check once | set `MCLI_BYPASS_REASON`; git hooks only, only for rules marked bypassable, always recorded |
-| See which setting applies | `config explain` |
+| Skip a check once | planned: set `MCLI_BYPASS_REASON`; git hooks only, only for rules marked bypassable, always recorded |
+| See which setting applies | planned: `config explain` |
 | Something is broken | `doctor` says what is wrong and which command fixes it |
-| The agent is down | each class of rule either warns or blocks, and says so |
-| See what would leave the machine | `telemetry show`; export is off until an endpoint is configured |
-| Remove it | `uninstall` restores your previous configuration |
+| The agent is down | a hook tries to start it, then warns or blocks by workspace class (default: warns) |
+| See what would leave the machine | `mcli telemetry show`; export is off until configured |
+| Remove it | `mcli uninstall` restores your previous configuration, keeping your later edits |
 
 Limits: hooks are guardrails, not a security boundary. `git commit --no-verify`, or an assistant
 with hooks turned off, goes around them, so CI needs to run the same rules. A repo that sets its
-own `core.hooksPath` is not covered until fixed; `doctor` is meant to report it.
+own `core.hooksPath` is not covered until fixed; `mcli doctor` reports the repository it is run in.

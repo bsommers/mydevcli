@@ -18,6 +18,8 @@ Set by the product owner, 2026-12-13. A plan that conflicts with one of these is
 4. All functionality is aligned with domain ontologies in a four-tier, BFO-informed
    architecture (`docs/adr/0007-ontology-grounding.md`).
 5. PROV-O is the provenance model for all of it.
+6. `mcli` is the front door, the primary user interface, to software factories (dim, dark or
+   other) at any autonomy level from 1 to 5.
 
 ## Goal
 
@@ -30,32 +32,33 @@ produces the first baseline; until then every latency figure here is a target.
 
 ## Phases
 
-| Plan | Delivers | Depends on | Class | Spec quarter |
-|---|---|---|---|---|
-| [01-base](01-base.md) | workspace, errors, paths, CLI frame, gate | - | core | Q1 |
-| [02-contracts](02-contracts.md) | schemas, protos, mocks, conformance | 01 | core | Q1 |
-| [03-agent-hook-api](03-agent-hook-api.md) | daemon, socket, IF-06, health | 02 | core | Q1 |
-| [04-shims-bootstrap](04-shims-bootstrap.md) | git and AI shims, `bootstrap`, `doctor` | 03 | core | Q1 |
-| [05-observability](05-observability.md) | events, scrubber, WAL, OTLP, stats | 03 | core | Q1 |
-| [06-rule-engine](06-rule-engine.md) | Tree-sitter and Wasm rules, patches, modes | 03, 05 | core | Q1-Q2 |
-| [07-packs-and-lock](07-packs-and-lock.md) | signed packs, composition, `mcli.lock` | 06 | core | Q2 |
-| [08-config-hot-reload](08-config-hot-reload.md) | layered config, live reload, `mcli config` | 04, 07 | core | Q2 |
-| [09-mcp](09-mcp.md) | `mcli mcp serve`, injection, MCP proxy | 07, 08 | core | Q2 |
-| [10-capability-registry](10-capability-registry.md) | manifests, lifecycle, discovery | 09 | core | Q2 |
-| [11-ea-mediation](11-ea-mediation.md) | EA provider interface, Git ADR, LeanIX | 10 | optional | Q2-Q3 |
-| [12-ingest-drift](12-ingest-drift.md) | scraper/differ adapter, drift hook | 10 | optional | Q1-Q3 |
-| [13-lineage](13-lineage.md) | PROV-O graph, `mcli lineage`; records from the first event | 05, 07, 09, 14A | core | Q1-Q3 |
-| [14-ontology-projection](14-ontology-projection.md) | concept registry, then compiled tiers | A: 02; B: 07 | core | A: Q1; B: Q3 |
-| [15-aicl-mediation](15-aicl-mediation.md) | escalation over IF-04 | 05, 06 | optional | Q4 |
-| [16-control-plane](16-control-plane.md) | discovery stream, multi-node coherency | 08 | optional | Q4 |
-| [17-console-rollout](17-console-rollout.md) | console API, rule health, release | 05, 16 | optional | Q4 |
-| [18-registry-service](18-registry-service.md) | Forge pack registry (Go) | 02, 07 | server | Q2 |
-| [19-mcp-forge-gateway](19-mcp-forge-gateway.md) | MCP Forge catalog and token broker (Go) | 02, 09 | server | Q2 |
-| [20-mediator-service](20-mediator-service.md) | AICL mediator (Go) | 02, 15 | server | Q4 |
-| [21-telemetry-collector](21-telemetry-collector.md) | OTel collector, event and lineage store (Go) | 02, 05, 13 | server | Q1-Q3 |
-| [22-console-web-ui](22-console-web-ui.md) | web console UI (React) | 17 or its mock | optional | Q3-Q4 |
-| [23-ide-extensions](23-ide-extensions.md) | VS Code and JetBrains extensions | 06, 09 | optional | Q3-Q4 |
-| [24-lifecycle-verbs](24-lifecycle-verbs.md) | role verbs: `check`, `scan`, `commit`, `report` and more | 04, 05, 06, 07 | core | Q2 |
+| Plan | Delivers | Depends on | Class | Spec quarter | Status |
+|---|---|---|---|---|---|
+| [01-base](01-base.md) | workspace, errors, paths, CLI frame, gate | - | core | Q1 | built |
+| [02-contracts](02-contracts.md) | schemas, protos, mocks, conformance | 01 | core | Q1 | built |
+| [03-agent-hook-api](03-agent-hook-api.md) | daemon, socket, IF-06, health | 02 | core | Q1 | built |
+| [04-shims-bootstrap](04-shims-bootstrap.md) | git and AI shims, `bootstrap`, `doctor` | 03 | core | Q1 | built: git, Claude Code; other adapters not |
+| [05-observability](05-observability.md) | events, scrubber, WAL, OTLP, stats | 03 | core | Q1 | built, gaps in plan |
+| [06-rule-engine](06-rule-engine.md) | Tree-sitter and Wasm rules, patches, modes | 03, 05 | core | Q1-Q2 | planned |
+| [07-packs-and-lock](07-packs-and-lock.md) | signed packs, composition, `mcli.lock` | 06 | core | Q2 | planned |
+| [08-config-hot-reload](08-config-hot-reload.md) | layered config, live reload, `mcli config` | 04, 07 | core | Q2 | planned |
+| [09-mcp](09-mcp.md) | `mcli mcp serve`, injection, MCP proxy | 07, 08 | core | Q2 | planned |
+| [10-capability-registry](10-capability-registry.md) | manifests, lifecycle, discovery | 09 | core | Q2 | planned |
+| [11-ea-mediation](11-ea-mediation.md) | EA provider interface, Git ADR, LeanIX | 10 | optional | Q2-Q3 | planned |
+| [12-ingest-drift](12-ingest-drift.md) | scraper/differ adapter, drift hook | 10 | optional | Q1-Q3 | planned |
+| [13-lineage](13-lineage.md) | PROV-O graph, `mcli lineage`; records from the first event | 05, 07, 09, 14A | core | Q1-Q3 | planned |
+| [14-ontology-projection](14-ontology-projection.md) | concept registry, then compiled tiers | A: 02; B: 07 | core | A: Q1; B: Q3 | part A built, gaps in plan |
+| [15-aicl-mediation](15-aicl-mediation.md) | escalation over IF-04 | 05, 06 | optional | Q4 | planned |
+| [16-control-plane](16-control-plane.md) | discovery stream, multi-node coherency | 08 | optional | Q4 | planned |
+| [17-console-rollout](17-console-rollout.md) | console API, rule health, release | 05, 16 | optional | Q4 | planned |
+| [18-registry-service](18-registry-service.md) | Forge pack registry (Go) | 02, 07 | server | Q2 | planned |
+| [19-mcp-forge-gateway](19-mcp-forge-gateway.md) | MCP Forge catalog and token broker (Go) | 02, 09 | server | Q2 | planned |
+| [20-mediator-service](20-mediator-service.md) | AICL mediator (Go) | 02, 15 | server | Q4 | planned |
+| [21-telemetry-collector](21-telemetry-collector.md) | OTel collector, event and lineage store (Go) | 02, 05, 13 | server | Q1-Q3 | planned |
+| [22-console-web-ui](22-console-web-ui.md) | web console UI (React) | 17 or its mock | optional | Q3-Q4 | planned |
+| [23-ide-extensions](23-ide-extensions.md) | VS Code and JetBrains extensions | 06, 09 | optional | Q3-Q4 | planned |
+| [24-lifecycle-verbs](24-lifecycle-verbs.md) | role verbs: `check`, `scan`, `commit`, `report` and more | 04, 05, 06, 07 | core | Q2 | planned |
+| [25-policy-as-code](25-policy-as-code.md) | dependency and vulnerability scanning, waivers | 06, 07, 14A, 24 | core | - | planned |
 
 **Critical path:** 01 → 02 → 03 → (04 and 05 in parallel) → 06 → 07 → 08 → 09. After 02, the
 server side of 11, 12, 15 and 16 can be built in parallel against the mocks.
@@ -76,7 +79,7 @@ schemas in `contracts/` are the only shared source. See `docs/adr/0001-languages
 ## Interfaces
 
 | ID | Between | Form | Defined in | Built in |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | IF-01 | pattern repos → registry | `mcli-pack.yaml`, signed bundle | 02 | 07, 12 |
 | IF-02 | registry → agent | OCI or HTTPS bundle fetch | 02 | 07 |
 | IF-03 | MCP Forge → agent | MCP over streamable HTTP | 02 | 09 |
@@ -98,7 +101,8 @@ Every task in every plan must keep these.
 - **G2 Latency.** Warm `allow` from shim start to exit: p95 under 10 ms for a file up to
   200 KiB. Hard deadline 50 ms per local evaluation, then the fail policy applies.
 - **G3 Tighten only.** A repo file, local override, environment variable or agent-reachable
-  API can never loosen a signed org rule.
+  API can never loosen a signed org rule. A manual override that the signed policy itself
+  allows (plan 25) is part of the rule, not a loosening of it.
 - **G4 Verify before load.** Unsigned or badly signed packs and config are never applied;
   the last known good revision stays active.
 - **G5 No source leaves the machine** in telemetry, lineage or escalation: no code, prompts,
@@ -107,9 +111,9 @@ Every task in every plan must keep these.
   `degraded` list and in a counter.
 - **G7 Deterministic.** The same inputs, packs and config revision give byte-identical
   decisions and patches.
-- **G8 Git safety.** Never modify the index or commit on the user's behalf (a person running
-  `mcli commit` or `mcli push`, plan 24, is the user acting; hooks and assistants never do); keep hooks the
-  repo already had.
+- **G8 Git safety.** Shims and hooks never modify the index or commit on their own. A person
+  or an AI assistant may run any verb, including `mcli commit` and `mcli push` (plan 24); those
+  run the repo's hooks and never use `--no-verify` or force. Keep hooks the repo already had.
 - **G9 Optional stays optional.** Core crates do not depend on an optional plan's crate.
 - **G10 Versioned contracts.** Additive change within `v1`; anything else is a new version.
 - **G11 Instrumented.** Each component ships its health report and `mcli.*` metrics in the
@@ -123,7 +127,7 @@ Every task in every plan must keep these.
 - **G14 Grounded.** Every verb, rule, pattern, finding and capability names the ontology
   concepts it serves. Developers see plain domain words; upper-tier terms stay internal.
 - **G15 Provenance.** Every action that reads policy, decides or changes something records
-  PROV-O: what was used, what was produced, and who or which agent did it.
+  PROV-O: what was used, what was produced, and which agent acted, on whose behalf.
 
 ## Shared definitions
 

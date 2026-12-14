@@ -12,6 +12,7 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio", "
 mcli-contracts = { path = "../mcli-contracts" }
 mcli-core = { path = "../mcli-core" }
 mcli-domain = { path = "../mcli-domain" }
+mcli-telemetry = { path = "../mcli-telemetry" }
 rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -32,3 +33,11 @@ path = "../../tests/security/agent_auth.rs"
 [[test]]
 name = "agent_lifecycle"
 path = "../../tests/stress/agent_lifecycle.rs"
+
+[[test]]
+name = "telemetry_hooks"
+path = "../../tests/torture/telemetry_hooks.rs"
+
+[[test]]
+name = "telemetry_latency"
+path = "../../tests/perf/telemetry_latency.rs"

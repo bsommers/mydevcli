@@ -9,7 +9,10 @@
       "severity": "high",
       "message": "Query built by string concatenation",
       "path": "src/users.ts",
-      "line": 2
+      "line": 2,
+      "concepts": [
+        "sec:sql-injection"
+      ]
     }
   ],
   "patch": {
@@ -19,5 +22,6 @@
   "remediation_pattern": null,
   "escalation": null,
   "degraded": [],
-  "config_revision": "rev-0"
+  "config_revision": "rev-0",
+  "ontology_revision": "sha256:c56462d4cfbb3f014491b2221d60d10d2367f54cd850c9149263361084d884a6"
 }

@@ -1,0 +1,265 @@
+//! The shim: turn one native hook call into a request, ask the agent, and apply
+//! the answer. No async runtime and no policy here.
+
+use std::ffi::OsString;
+use std::io::Read;
+use std::os::unix::ffi::OsStringExt;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use mcli_agent::client::{self, Failure};
+use mcli_agent::fallback;
+use mcli_contracts::{Actor, HookEvalRequest, HookEvalResponse, Payload, Trigger};
+use mcli_core::{Decision, Env, McliHome};
+use mcli_domain::fallback::{also_unchecked, unchecked, FailAction};
+
+use crate::adapters::{self, describe, git, AdapterError, AdapterOutput, AssistantAdapter};
+use crate::Outcome;
+
+/// How long a hook waits for a daemon it has started.
+const START_WAIT: Duration = Duration::from_millis(200);
+const POLL: Duration = Duration::from_millis(5);
+/// Hook input wraps a file's content in JSON, so it is allowed more than one.
+const MAX_INPUT: u64 = 2 * mcli_contracts::MAX_DOCUMENT_BYTES as u64;
+/// Blocks in git and, unlike 1, in Claude Code.
+const BLOCK: u8 = 2;
+
+enum Event {
+    PreCommit,
+    PrePush,
+    Assistant(Box<dyn AssistantAdapter>),
+}
+
+fn event(env: &dyn Env, name: &str) -> Option<Event> {
+    match name {
+        "git:pre-commit" => Some(Event::PreCommit),
+        "git:pre-push" => Some(Event::PrePush),
+        _ => {
+            let (harness, phase) = name.strip_prefix("ai:")?.split_once(':')?;
+            let adapter = adapters::REGISTRY.iter().find(|a| a.name == harness)?;
+            matches!(phase, "pre" | "post").then(|| Event::Assistant((adapter.new)(env)))
+        }
+    }
+}
+
+/// `--home` outranks the environment, so an installed hook cannot be redirected.
+struct Pinned<'a>(Option<&'a Path>, &'a dyn Env);
+
+impl Env for Pinned<'_> {
+    fn var(&self, key: &str) -> Option<OsString> {
+        match self.0 {
+            Some(home) if key == "MCLI_HOME" => Some(home.into()),
+            _ => self.1.var(key),
+        }
+    }
+}
+
+/// A failure of the shim itself must block, not pass for success.
+pub fn run(env: &dyn Env, home: Option<&Path>, name: &str, args: &[String]) -> Outcome {
+    let failed = |why: &str| Outcome {
+        code: BLOCK,
+        stdout: String::new(),
+        stderr: format!("mcli: {why}\n"),
+    };
+    let Some(event) = event(env, name) else {
+        return failed("unknown hook event");
+    };
+    let home = match McliHome::resolve(&Pinned(home, env)) {
+        Ok(home) => home,
+        Err(e) => return failed(&e.to_string()),
+    };
+    // The default hook prints the panic message, which may quote a file.
+    std::panic::set_hook(Box::new(|_| {}));
+    let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match event {
+        Event::Assistant(adapter) => assistant(&home, adapter.as_ref()),
+        Event::PreCommit => git_hook(&home, Trigger::PreCommit, args),
+        Event::PrePush => git_hook(&home, Trigger::PrePush, args),
+    }));
+    match ran {
+        Ok(out) => Outcome {
+            code: out.code,
+            stdout: out.stdout,
+            stderr: out.stderr,
+        },
+        Err(_) => failed("internal error; the action was not checked"),
+    }
+}
+
+fn input() -> Result<Vec<u8>, AdapterError> {
+    let mut bytes = Vec::new();
+    std::io::stdin()
+        .lock()
+        .take(MAX_INPUT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| AdapterError(format!("cannot read the hook input: {e}")))?;
+    if bytes.len() as u64 > MAX_INPUT {
+        return Err(AdapterError("the hook input is too large".into()));
+    }
+    Ok(bytes)
+}
+
+fn assistant(home: &McliHome, adapter: &dyn AssistantAdapter) -> AdapterOutput {
+    let response = match input().and_then(|bytes| adapter.parse(&bytes)) {
+        Ok(request) => {
+            let action = action(home, Path::new(&request.workspace_root));
+            ask(home, &request).unwrap_or_else(|why| unchecked(action, &describe_failure(why)))
+        }
+        Err(AdapterError(why)) => {
+            let cwd = std::env::current_dir().unwrap_or_default();
+            unchecked(action(home, &project_root(&cwd)), &why)
+        }
+    };
+    adapter.render(&response)
+}
+
+fn git_hook(home: &McliHome, trigger: Trigger, args: &[String]) -> AdapterOutput {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let root = worktree(&cwd);
+    let action = action(home, &root);
+    let changes = match trigger {
+        Trigger::PrePush => input().and_then(|bytes| {
+            let remote = args.first().map(String::as_str).unwrap_or_default();
+            git::pushed(&root, remote, &String::from_utf8_lossy(&bytes))
+        }),
+        _ => git::staged(&root),
+    };
+    let response = match changes {
+        Ok(changes) => check(home, trigger, &root, action, changes),
+        Err(AdapterError(why)) => unchecked(action, &why),
+    };
+    let text = describe(&response);
+    let mut stderr = String::new();
+    if response.decision != Decision::Allow {
+        stderr.push_str("mcli did not allow this.\n");
+    }
+    if !text.is_empty() {
+        stderr.extend(text.lines().map(|line| format!("mcli: {line}\n")));
+    }
+    AdapterOutput {
+        code: u8::from(response.decision != Decision::Allow),
+        stderr,
+        ..Default::default()
+    }
+}
+
+fn check(
+    home: &McliHome,
+    trigger: Trigger,
+    root: &Path,
+    action: FailAction,
+    changes: git::Changes,
+) -> HookEvalResponse {
+    let (request_id, trace_id) = ids();
+    let mut request = HookEvalRequest {
+        api_version: "v1".into(),
+        request_id,
+        trace_id,
+        trigger,
+        workspace_root: root.to_string_lossy().into_owned(),
+        actor: Actor {
+            surface: "git".into(),
+            surface_version: String::new(),
+            session_id: None,
+        },
+        payload: Payload::Git {
+            staged: changes.staged.clone(),
+        },
+    };
+    let mut missed = changes.unsendable;
+    let mut answer = ask(home, &request);
+    // The agent refuses a whole request for one symlink that leaves the repo.
+    // Check the rest, and treat the symlinks as unchecked.
+    if matches!(answer, Err(Failure::Refused(_))) && !changes.symlinks.is_empty() {
+        let (links, rest): (Vec<_>, Vec<_>) = changes
+            .staged
+            .into_iter()
+            .partition(|f| changes.symlinks.contains(&f.path));
+        missed.extend(links.into_iter().map(|f| f.path));
+        request.payload = Payload::Git { staged: rest };
+        answer = ask(home, &request);
+    }
+    let mut response = answer.unwrap_or_else(|why| unchecked(action, &describe_failure(why)));
+    if !missed.is_empty() {
+        also_unchecked(&mut response, action, &missed.join(", "));
+    }
+    response
+}
+
+/// One evaluation, starting the daemon if nothing answers.
+fn ask(home: &McliHome, request: &HookEvalRequest) -> Result<HookEvalResponse, Failure> {
+    match client::evaluate(home, request) {
+        Err(Failure::Unreachable(_)) => {
+            start(home);
+            client::evaluate(home, request)
+        }
+        answer => answer,
+    }
+}
+
+fn start(home: &McliHome) {
+    if UnixStream::connect(home.socket()).is_ok() {
+        return;
+    }
+    let Ok(mut child) = crate::cmd::agent::spawn(home) else {
+        return;
+    };
+    let until = Instant::now() + START_WAIT;
+    while Instant::now() < until && UnixStream::connect(home.socket()).is_err() {
+        // One that failed will never listen.
+        if child
+            .try_wait()
+            .is_ok_and(|s| s.is_some_and(|s| !s.success()))
+        {
+            break;
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+fn describe_failure(why: Failure) -> String {
+    match why {
+        Failure::Unreachable(e) => format!("the agent is not reachable ({e})"),
+        Failure::Refused(e) => format!("the agent refused the request ({e})"),
+    }
+}
+
+fn action(home: &McliHome, root: &Path) -> FailAction {
+    fallback::load(home).action(root)
+}
+
+/// The nearest ancestor holding `.git`, else the directory itself; canonical.
+pub(crate) fn project_root(dir: &Path) -> PathBuf {
+    let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    let root = dir.ancestors().find(|a| a.join(".git").exists());
+    root.unwrap_or(&dir).to_path_buf()
+}
+
+/// What git itself calls the top of the worktree; a bare repository has none,
+/// and git runs its hooks in the git directory.
+fn worktree(cwd: &Path) -> PathBuf {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .current_dir(cwd)
+        .output();
+    let top = out.ok().filter(|o| o.status.success()).and_then(|o| {
+        let line = o.stdout.strip_suffix(b"\n")?.to_vec();
+        Some(PathBuf::from(OsString::from_vec(line)))
+    });
+    let dir = top.unwrap_or_else(|| cwd.to_path_buf());
+    dir.canonicalize().unwrap_or(dir)
+}
+
+/// A request id and a W3C trace id.
+pub(crate) fn ids() -> (String, String) {
+    let mut bytes = [0u8; 32];
+    let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
+    if read.is_err() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let seed = now.map_or(0, |d| d.as_nanos()) ^ u128::from(std::process::id());
+        bytes[..16].copy_from_slice(&seed.to_le_bytes());
+        bytes[16..].copy_from_slice(&seed.to_be_bytes());
+    }
+    let hex = |part: &[u8]| part.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    (hex(&bytes[..16]), hex(&bytes[16..]))
+}

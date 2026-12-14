@@ -1,0 +1,39 @@
+{
+  "input": {
+    "session_id": "abc123",
+    "transcript_path": "/x.jsonl",
+    "cwd": "${WS}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "${WS}/src/users.ts",
+      "content": "const a = 1;\n"
+    },
+    "tool_use_id": "toolu_01"
+  },
+  "daemon": {
+    "status": 200,
+    "body": {
+      "api_version": "v1",
+      "request_id": "x",
+      "decision": "allow",
+      "mode": "enforce",
+      "findings": [],
+      "patch": null,
+      "remediation_pattern": null,
+      "escalation": null,
+      "degraded": [
+        "treesitter"
+      ],
+      "config_revision": "rev-0"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout_json": [
+      "systemMessage",
+      "treesitter"
+    ]
+  }
+}

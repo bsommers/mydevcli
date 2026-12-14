@@ -5,7 +5,8 @@
 ## Goal
 Developers, engineers, architects, enterprise architects and security engineers reach `mcli`
 through one short set of verbs that follow their lifecycles (founding principle 3). Each verb
-is a way into an engine another plan builds; this plan adds no second engine.
+is a way into an engine another plan builds; this plan adds no second engine. A person or an
+AI assistant may run any verb, including `commit` and `push`.
 
 ## Verbs
 
@@ -24,6 +25,10 @@ The count is fixed: adding a verb is a change to this plan.
 | `push` | developer, engineer | `check` of the outgoing commits, then `git push` | 24 (git port), 04 (hooks) | planned | change publication |
 | `report` | security, architect, EA | a readable account of findings, decisions and provenance | 05, 13; 10, 11, 12 if present | planned | evidence |
 | `explain` | all | why a rule or finding applies, in domain words, with its source | 06, 07, 14 if present | planned | explanation |
+
+Dependency and vulnerability findings and waivers come from [plan 25](25-policy-as-code.md):
+`check` (and so `commit` and `push`) and `scan` report them, `explain` names the policy and any
+waiver, and `report` lists both. Until plan 25 lands these verbs run without them.
 
 Concept areas are plain words until `docs/adr/0007-ontology-grounding.md` maps each to its
 concepts (G14).
@@ -82,10 +87,10 @@ It is printed on stdout for exit 0 and 1 alike.
 ### Thin adapters
 Each verb parses arguments, calls one use case in `mcli-domain`, and renders the result
 (ADR 0005). No policy, combining or ordering lives in `src/mcli-cli`. New ports, each with a
-real adapter and a test fake: `Vcs` (status, staged content, commit, push), `TestRunner`,
-`Confirm` (terminal). `mcli-domain` spawns no process. Verdicts come through the same path as
+real adapter and a test fake: `Vcs` (status, staged content, commit, push) and
+`TestRunner`. `mcli-domain` spawns no process. Verdicts come through the same path as
 the shim, including the daemon-down behaviour of plan 04, so a verb and a hook agree (G7).
-MCP and IDE frontends call the same use cases.
+MCP and IDE frontends call the same use cases; every verb is open to an assistant.
 
 ### `check`, `scan`, `remediate`
 `check` reads staged blobs, not the worktree, so it matches `pre-commit`. `scan` is not on a
@@ -101,23 +106,17 @@ file or a pack can never supply a command. The command is printed before it runs
 runs repo code, exactly as typing the command would.
 
 ### `commit` and `push`
-G8 forbids `mcli` committing on the user's behalf. These verbs are the user committing, so:
+A person or an AI assistant may run them. Neither needs a terminal or a prompt of `mcli`'s own;
+an assistant still works under its harness's permission prompts.
 
-1. A person starts the verb. It refuses (exit 1) when called from a git hook or shim, when
-   stdin or stderr is not a terminal, or when a known assistant session marker is present
-   (each adapter names its marker).
-2. It shows what will be committed or pushed and asks for confirmation at the terminal. No
-   flag, environment variable, config layer or pack can answer for the user; there is no
-   `--yes`.
-3. They are never MCP tools. No hook, daemon, IDE background task or `mcli` command calls
-   them. The `ai:*:pre` hook denies an assistant's shell call to `mcli commit` or `mcli push`.
-   An assistant the user has authorised uses git under its harness's own permission prompts,
-   where hooks apply.
-4. `commit` commits the index as it is: no `git add`, `-a` or `--amend`. `push` sends the named
+1. No git hook, shim or daemon calls them on its own (G8).
+2. They show what will be committed or pushed.
+3. `commit` commits the index as it is: no `git add`, `-a` or `--amend`. `push` sends the named
    or configured branch: no force, delete, mirror or tag options.
-5. Neither passes extra arguments to git, sets `core.hooksPath` or uses `--no-verify`. All
+4. Neither passes extra arguments to git, sets `core.hooksPath` or uses `--no-verify`. All
    hooks run. The verb's own `check` is in addition to them, never instead of them.
-6. Anything these verbs cannot express is done with git directly.
+5. Anything these verbs cannot express is done with git directly.
+6. PROV-O records which agent ran the verb and on whose behalf (`prov:actedOnBehalfOf`).
 
 `MCLI_BYPASS_REASON` behaves in the verb's `check` as in the hook (plan 08).
 
@@ -141,8 +140,8 @@ fields (area, concepts) are a contract change under G10.
 
 ## Constraints
 G3, G5, G6, G7, G8, G9, G12, G13, G14, G15. Each run that reads policy or changes something
-records a PROV-O activity with the person or agent responsible; a dry run records that it was
-one. Verbs work with every optional plan absent.
+records a PROV-O activity with the agent that acted and on whose behalf; a dry run records
+that it was one. Verbs work with every optional plan absent.
 
 ## Test matrix
 | ID | Scenario | Expected | Tier |
@@ -151,8 +150,8 @@ one. Verbs work with every optional plan absent.
 | 24-TC-02 | Same staged content through `check` and `pre-commit` | same decision and patch bytes | system |
 | 24-TC-03 | Blocking finding with `--json` | exit 1, valid envelope on stdout | integration |
 | 24-TC-04 | Every `--dry-run` | worktree, index, refs and remote byte-identical | integration |
-| 24-TC-05 | `commit`/`push` without a terminal, inside a hook, with an assistant marker | refused, nothing changed | security |
-| 24-TC-06 | `commit` with unstaged and untracked files; rejecting `pre-commit` hook; declined prompt | only the index committed; hook blocks; nothing changed | system |
+| 24-TC-05 | `commit`/`push` run by a person and by an assistant without a terminal | same result and hooks; PROV names the agent and on whose behalf | security |
+| 24-TC-06 | `commit` with unstaged and untracked files; rejecting `pre-commit` hook | only the index committed; hook blocks; nothing changed | system |
 | 24-TC-07 | Git arguments captured over all verb inputs, including a branch named like an option | no forbidden option; refused or literal | security |
 | 24-TC-08 | `remediate` on a partially staged or since-edited file; interrupted | unpatched and reported; no half-written file; index untouched | torture |
 | 24-TC-09 | Repo file or pack supplies a test command or a verb | ignored and reported | security |
@@ -168,7 +167,7 @@ In delivery order. `bootstrap` ships with plan 04, before any of these.
 2. **`check`** (after 06): TC-02, 10.
 3. **`explain`** (after 06).
 4. **`remediate`** (after 06 task 3): TC-04, 08.
-5. **`commit`, `push`** (after 04): `Vcs` and `Confirm` ports, assistant deny rule: TC-05..07.
+5. **`commit`, `push`** (after 04): `Vcs` port, acting-agent record: TC-05..07.
 6. **`scan`** (after 07): TC-12.
 7. **`test`**: TC-09.
 8. **`report`** (after 05; gains lineage from 13 and providers from 10-12 as they land):
@@ -180,7 +179,7 @@ Verify: `scripts/verify.sh --tier integration,system,security,torture,smoke`.
 ## Threats
 | Risk | Mitigation |
 |---|---|
-| An assistant drives a pseudo-terminal and answers the prompt | markers and the pre-tool deny raise the bar; documented as a guardrail, not a security boundary |
+| An assistant commits or pushes something unwanted | `check` and all repo hooks run; no force or `--no-verify`; harness permission prompts; PROV names the agent |
 | `check` then `commit` sees a changed index | git hooks evaluate again at commit time |
 | `test` run in an untrusted clone executes its code | command printed first; no commands from repo files or packs; documented |
 | A clean `scan` read as "secure" | output lists the rules and areas that ran and what was skipped |
@@ -188,5 +187,5 @@ Verify: `scripts/verify.sh --tier integration,system,security,torture,smoke`.
 
 ## Done when
 In a clean repo a person can bootstrap, check, remediate, test, commit, push and report; a
-verb and its hook give the same verdict; no path lets an assistant or hook commit or push
-through `mcli`; every dry run leaves no trace in the repo.
+verb and its hook give the same verdict; an assistant can run every verb; no shim or hook
+commits or pushes on its own; every dry run leaves no trace in the repo.

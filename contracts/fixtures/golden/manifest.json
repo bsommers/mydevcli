@@ -6,6 +6,10 @@
   "tier3_domains": [
     "payments"
   ],
+  "concepts": [
+    "sec:sql-injection"
+  ],
+  "ontology_revision": "sha256:c56462d4cfbb3f014491b2221d60d10d2367f54cd850c9149263361084d884a6",
   "transport": {
     "protocol": "wasm_sandbox",
     "endpoint": "pack://golden/appsec"

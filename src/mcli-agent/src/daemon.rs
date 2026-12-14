@@ -5,11 +5,33 @@ use std::sync::Arc;
 use mcli_core::{ErrorCode, McliError, McliHome};
 use mcli_domain::host::{EvaluatorHost, HostLimits};
 use mcli_domain::policy::PolicySnapshot;
+use mcli_telemetry::{Options, Recorder, Shipper};
 use tokio::signal::unix::{signal, SignalKind};
 
 use crate::auth::SystemPeer;
 use crate::lifecycle::Instance;
-use crate::server::{serve, ServerConfig, MAX_BODY};
+use crate::server::{serve_observed, ServerConfig, MAX_BODY};
+
+/// Well above the server's connection limit.
+const FD_LIMIT: u64 = 2048;
+
+/// macOS starts processes with 256 descriptors, too few for a full server.
+/// Best effort: a low hard limit stays.
+pub fn raise_fd_limit() {
+    use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
+
+    let limit = getrlimit(Resource::Nofile);
+    let wanted = limit.maximum.map_or(FD_LIMIT, |max| max.min(FD_LIMIT));
+    if limit.current.is_some_and(|current| current < wanted) {
+        let raised = Rlimit {
+            current: Some(wanted),
+            maximum: limit.maximum,
+        };
+        if let Err(e) = setrlimit(Resource::Nofile, raised) {
+            tracing::warn!(error = %e, "could not raise the descriptor limit");
+        }
+    }
+}
 
 /// The default hook prints the panic message, which may quote a request.
 fn log_panics() {
@@ -28,6 +50,8 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         return Ok(false);
     };
     log_panics();
+    raise_fd_limit();
+    crate::fallback::write_default(home)?;
     let io = |e: std::io::Error| McliError::new(ErrorCode::Io, format!("daemon: {e}"));
     let runtime = tokio::runtime::Runtime::new().map_err(io)?;
     runtime.block_on(async {
@@ -35,6 +59,9 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         let mut term = signal(SignalKind::terminate()).map_err(io)?;
         let mut interrupt = signal(SignalKind::interrupt()).map_err(io)?;
         let listener = instance.listen()?;
+        // Both run on their own threads and cannot stop the daemon from serving.
+        let recorder = Arc::new(Recorder::start(home, Options::default()));
+        let _shipping = Shipper::spawn(home);
         // No rules yet: plan 06 adds evaluators and plan 07 the signed snapshot.
         let host = EvaluatorHost::new(
             Vec::new(),
@@ -47,13 +74,17 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
             host: Arc::new(host),
             max_body: MAX_BODY,
         };
-        serve(listener, config, async move {
+        let deadline = HostLimits::default().deadline;
+        let sink = Some(recorder.clone() as Arc<dyn mcli_telemetry::EventSink>);
+        let served = serve_observed(listener, config, deadline, sink, async move {
             tokio::select! {
                 _ = term.recv() => {}
                 _ = interrupt.recv() => {}
             }
         })
-        .await
+        .await;
+        recorder.drain();
+        served
     })?;
     Ok(true)
 }

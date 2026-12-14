@@ -25,13 +25,14 @@ use hyper_util::service::TowerToHyperService;
 use mcli_contracts::{ErrorBody, ErrorDetail, HealthReport, HealthStatus, HookEvalRequest, Kind};
 use mcli_core::{ErrorCode, McliError};
 use mcli_domain::host::{EvaluatorHost, HostLimits};
+use mcli_telemetry::EventSink;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::timeout;
 
 use crate::auth::{self, PeerCredentials};
-use crate::paths;
+use crate::{paths, record};
 
 pub const MAX_BODY: usize = mcli_contracts::MAX_DOCUMENT_BYTES;
 
@@ -91,6 +92,7 @@ struct Counters {
 
 struct App {
     host: Arc<EvaluatorHost>,
+    sink: Option<Arc<dyn EventSink>>,
     max_body: usize,
     /// One permit per KiB of request body.
     budget: Arc<Semaphore>,
@@ -202,6 +204,17 @@ pub async fn serve_with_deadline(
     deadline: Duration,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<(), McliError> {
+    serve_observed(listener, config, deadline, None, shutdown).await
+}
+
+/// As `serve_with_deadline`, recording every evaluation in `sink`.
+pub async fn serve_observed(
+    listener: UnixListener,
+    config: ServerConfig,
+    deadline: Duration,
+    sink: Option<Arc<dyn EventSink>>,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> Result<(), McliError> {
     // Compile the schema now, not inside the first hook's latency budget.
     tokio::task::spawn_blocking(|| drop(mcli_contracts::parse(Kind::HookRequest, b"{}")))
         .await
@@ -210,6 +223,7 @@ pub async fn serve_with_deadline(
     let (phase, watched) = watch::channel(Phase::Running);
     let app = Arc::new(App {
         host: config.host,
+        sink,
         max_body: config.max_body,
         budget: Arc::new(Semaphore::new(
             kib(BODY_BUDGET.max(config.max_body)) as usize
@@ -539,11 +553,11 @@ async fn evaluate(
     // From here on, queueing, decoding and path checks count against it.
     let deadline = Instant::now() + app.deadline;
     let _busy = activity.busy();
-    let host = app.host.clone();
+    let (host, sink) = (app.host.clone(), app.sink.clone());
     // Decoding, path checks and evaluation all block.
     tokio::task::spawn_blocking(move || {
         let _charge = charge;
-        decide(&host, &body, deadline)
+        decide(&host, sink.as_deref(), &body, deadline)
     })
     .await
     .unwrap_or_else(|e| {
@@ -552,7 +566,13 @@ async fn evaluate(
     })
 }
 
-fn decide(host: &EvaluatorHost, body: &[u8], deadline: Instant) -> Response {
+fn decide(
+    host: &EvaluatorHost,
+    sink: Option<&dyn EventSink>,
+    body: &[u8],
+    deadline: Instant,
+) -> Response {
+    let started = Instant::now();
     let invalid = |message| error(StatusCode::BAD_REQUEST, "invalid_request", message);
     // The contract loader also reads YAML; this API is JSON only.
     if serde_json::from_slice::<serde::de::IgnoredAny>(body).is_err() {
@@ -564,7 +584,32 @@ fn decide(host: &EvaluatorHost, body: &[u8], deadline: Instant) -> Response {
     if paths::confine(&request).is_err() {
         return invalid("a path is outside the workspace root");
     }
-    Json(host.evaluate_by(request, deadline)).into_response()
+    let (trigger, request_id) = (request.trigger, request.request_id.clone());
+    let event = sink.map(|sink| (sink, record::seen(&request)));
+    let mut response = host.evaluate_by(request, deadline);
+    // Ids only: no paths or content (G5).
+    tracing::info!(
+        target: "mcli_agent::requests",
+        ?request_id,
+        trigger = %serde_json::to_value(trigger).unwrap_or_default(),
+        decision = ?response.decision,
+        "evaluated"
+    );
+    if let Some((sink, event)) = event {
+        sink.emit(record::concluded(
+            event,
+            &response,
+            host.snapshot(),
+            started.elapsed(),
+        ));
+        // A lost record is never silent (G6).
+        if sink.losing() {
+            response.degraded.push("telemetry".into());
+            response.degraded.sort();
+            response.degraded.dedup();
+        }
+    }
+    Json(response).into_response()
 }
 
 async fn plumbing(
@@ -576,11 +621,13 @@ async fn plumbing(
     let Ok(Ok(turn)) = turn else {
         return overloaded(&app, "too many health checks are running");
     };
-    let host = app.host.clone();
+    let (host, sink) = (app.host.clone(), app.sink.clone());
     let computed = tokio::task::spawn_blocking(move || {
         // Held by the worker, so a caller that gives up does not free it early.
         let _turn = turn;
-        host.health()
+        let mut components = host.health();
+        components.extend(sink.map(|s| s.health()));
+        components
     });
     let Ok(mut components) = computed.await else {
         return internal();

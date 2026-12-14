@@ -79,6 +79,8 @@ The golden path also records what a hook evaluation should answer:
 
 ![Planned hook flow](diagrams/hook-flow.svg)
 
+The hooks and agent exist; the rule that would produce this answer does not (plan 06).
+
 ```diff
 -  return db.query("SELECT * FROM users WHERE id = '" + id + "'");
 +  return db.query("SELECT * FROM users WHERE id = $1", [id]);

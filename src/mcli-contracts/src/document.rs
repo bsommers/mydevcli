@@ -84,6 +84,7 @@ kinds! {
     Telemetry = "telemetry", "../../../contracts/schemas/telemetry-envelope.json", None;
     Manifest = "manifest", "../../../contracts/schemas/capability-manifest.json", None;
     Health = "health", "../../../contracts/schemas/component-health.json", None;
+    Registry = "registry", "../../../contracts/schemas/concept-registry.json", None;
     RegistryIndex = "registry-index", "../../../contracts/openapi/registry-v1.yaml", Some("Index");
     Catalog = "catalog", "../../../contracts/openapi/mcp-forge-v1.yaml", Some("Catalog");
     TokenRequest = "token-request", "../../../contracts/openapi/mcp-forge-v1.yaml", Some("TokenRequest");

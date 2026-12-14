@@ -27,6 +27,8 @@ Follow [GETTING_STARTED.md](GETTING_STARTED.md): prerequisites, build, verify, f
 
 - Flags, environment variables, exit codes: [running.md](running.md)
 - Starting and stopping the agent: [running.md](running.md#agent-daemon)
+- Git and Claude Code hooks: [running.md](running.md#hooks)
+- Local telemetry: [running.md](running.md#telemetry)
 - Pack and lock formats: [contracts.md](contracts.md)
 
 ## Troubleshooting & FAQ
@@ -40,7 +42,11 @@ Follow [GETTING_STARTED.md](GETTING_STARTED.md): prerequisites, build, verify, f
 | `mocks listen on loopback only` | `--listen` is not loopback | use `127.0.0.1` |
 | `is missing or outside the pack` | a referenced file is absent or a symlink leaves the pack | keep files inside the pack |
 
-**Does mcli block my commits?** No. No hooks are installed yet, and the agent has no rules.
+**Something is wrong with the hooks.** Run `mcli doctor`; each failure names the fix.
 
-**Does anything leave my machine?** No. `mcli` and `mcli-conformance` make no network calls; the agent
-listens only on a local Unix socket.
+**Does mcli block my commits?** Not on a rule: none exist yet. After `mcli bootstrap`, a hook can
+still block if it fails itself, or cannot get an answer in a workspace classed as critical.
+
+**Does anything leave my machine?** Not unless you configure telemetry export
+([telemetry](running.md#telemetry)). Otherwise `mcli`, the agent and `mcli-conformance` make no
+network calls.

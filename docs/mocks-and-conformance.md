@@ -21,5 +21,5 @@ The index is unsigned, the blob is the pack manifest alone and the token is not 
 
 ## mcli-conformance
 
-Checks schema, pack rules and, for packs, that every referenced file exists inside the pack.
+Checks schema, pack rules and, for packs, that every referenced file exists inside the pack, and that concepts it names are registered.
 It does not check signatures or latency (plans 07, 06).

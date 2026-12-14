@@ -1,0 +1,110 @@
+{
+  "registry_version": "1.0.0",
+  "concepts": [
+    {
+      "id": "bfo:occurrent",
+      "iri": "urn:example:occurrent",
+      "tier": 1,
+      "label": "occurrent",
+      "status": "active",
+      "source": {
+        "name": "mcli",
+        "version": "1.0.0",
+        "licence": "Apache-2.0"
+      }
+    },
+    {
+      "id": "bfo:process",
+      "iri": "urn:example:process",
+      "tier": 1,
+      "label": "process",
+      "status": "active",
+      "source": {
+        "name": "mcli",
+        "version": "1.0.0",
+        "licence": "Apache-2.0"
+      },
+      "parents": [
+        "bfo:occurrent"
+      ]
+    },
+    {
+      "id": "prov:activity",
+      "iri": "http://www.w3.org/ns/prov#Activity",
+      "tier": 2,
+      "label": "activity",
+      "status": "active",
+      "source": {
+        "name": "mcli",
+        "version": "1.0.0",
+        "licence": "Apache-2.0"
+      },
+      "parents": [
+        "bfo:process"
+      ]
+    },
+    {
+      "id": "dev:commit",
+      "iri": "dev#Commit",
+      "tier": 3,
+      "label": "commit",
+      "status": "active",
+      "source": {
+        "name": "example",
+        "version": "1",
+        "url": "https://example.org/",
+        "licence": "CC0-1.0",
+        "digest": "sha256:abababababababababababababababababababababababababababababababab"
+      },
+      "parents": [
+        "prov:activity"
+      ],
+      "tags": [
+        "change"
+      ],
+      "links": [
+        {
+          "rel": "addresses",
+          "id": "dev:check"
+        }
+      ]
+    },
+    {
+      "id": "dev:check",
+      "iri": "dev#Check",
+      "tier": 3,
+      "label": "check",
+      "status": "active",
+      "source": {
+        "name": "mcli",
+        "version": "1.0.0",
+        "licence": "Apache-2.0"
+      },
+      "parents": [
+        "prov:activity"
+      ]
+    },
+    {
+      "id": "dev:verify",
+      "iri": "dev#Verify",
+      "tier": 3,
+      "label": "verify",
+      "status": "deprecated",
+      "source": {
+        "name": "mcli",
+        "version": "1.0.0",
+        "licence": "Apache-2.0"
+      },
+      "replaced_by": "dev:check"
+    }
+  ],
+  "bindings": [
+    {
+      "kind": "verb",
+      "name": "commit",
+      "concepts": [
+        "dev:commit"
+      ]
+    }
+  ]
+}

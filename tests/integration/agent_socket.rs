@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -12,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mcli_agent::auth::{PeerCredentials, SystemPeer};
+use mcli_agent::daemon::raise_fd_limit;
 use mcli_agent::lifecycle::Instance;
 use mcli_agent::server::{serve_with_deadline, ServerConfig, MAX_BODY};
 use mcli_contracts::{HealthReport, HealthStatus, HookEvalRequest, Kind};
@@ -66,6 +67,20 @@ impl Evaluator for Slow {
     }
 }
 
+/// BSD kernels refuse a connection when the accept queue is full (macOS: 128);
+/// Linux makes the caller wait.
+fn connect_queued(socket: &Path) -> UnixStream {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        match UnixStream::connect(socket) {
+            Err(e) if e.kind() == ErrorKind::ConnectionRefused && Instant::now() < until => {
+                thread::sleep(Duration::from_millis(5));
+            }
+            stream => return stream.unwrap(),
+        }
+    }
+}
+
 struct Daemon {
     dir: tempfile::TempDir,
     socket: PathBuf,
@@ -93,6 +108,8 @@ impl Default for Options {
 
 impl Daemon {
     fn start(options: Options) -> Self {
+        // Clients and server share this process.
+        raise_fd_limit();
         let dir = short_tempdir();
         let home = McliHome::resolve(&OneVar(dir.path().join("h"))).unwrap();
         let socket = home.socket();
@@ -133,7 +150,7 @@ impl Daemon {
     }
 
     fn connect(&self) -> UnixStream {
-        let stream = UnixStream::connect(&self.socket).unwrap();
+        let stream = connect_queued(&self.socket);
         stream
             .set_read_timeout(Some(Duration::from_secs(30)))
             .unwrap();

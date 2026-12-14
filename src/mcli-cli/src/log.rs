@@ -3,7 +3,8 @@
 use mcli_core::Env;
 use tracing_subscriber::EnvFilter;
 
-const DEFAULT_FILTER: &str = "warn";
+/// The daemon records each evaluation; other commands stay quiet.
+const DEFAULT_FILTER: &str = "warn,mcli_agent::requests=info";
 
 /// Install the process-wide subscriber, filtered by `MCLI_LOG`.
 pub fn init(env: &dyn Env) {

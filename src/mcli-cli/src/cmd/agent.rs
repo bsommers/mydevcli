@@ -1,7 +1,7 @@
 use std::fs::OpenOptions;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use clap::Subcommand;
@@ -76,24 +76,9 @@ fn start(home: &McliHome, foreground: bool, json: bool) -> Result<String, McliEr
     if let Some(pid) = lifecycle::running(home)? {
         return Ok(already(json, pid));
     }
+    let mut child = spawn(home)?;
     let log = home.root().join("run/agent.log");
     let io = |e: std::io::Error| McliError::new(ErrorCode::Io, format!("cannot start: {e}"));
-    let stderr = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(&log)
-        .map_err(io)?;
-    let mut child = Command::new(std::env::current_exe().map_err(io)?)
-        .args(["agent", "start", "--foreground"])
-        .env("MCLI_HOME", home.root())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(stderr)
-        // Its own group: a Ctrl-C in this terminal must not reach it.
-        .process_group(0)
-        .spawn()
-        .map_err(io)?;
 
     let deadline = Instant::now() + START_WAIT;
     while Instant::now() < deadline {
@@ -115,6 +100,35 @@ fn start(home: &McliHome, foreground: bool, json: bool) -> Result<String, McliEr
         McliError::new(ErrorCode::Unavailable, "the agent did not start")
             .hint(format!("see {}", log.display())),
     )
+}
+
+/// Start a daemon detached from this process: a hook must not wait for it, and
+/// it must not inherit git's pipes or environment.
+pub(crate) fn spawn(home: &McliHome) -> Result<Child, McliError> {
+    let io = |e: std::io::Error| McliError::new(ErrorCode::Io, format!("cannot start: {e}"));
+    home.ensure()?;
+    let stderr = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(home.root().join("run/agent.log"))
+        .map_err(io)?;
+    let mut command = Command::new(std::env::current_exe().map_err(io)?);
+    command
+        .args(["agent", "start", "--foreground"])
+        .env("MCLI_HOME", home.root())
+        .current_dir(home.root())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(stderr)
+        // Its own group: a Ctrl-C in this terminal must not reach it.
+        .process_group(0);
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command.spawn().map_err(io)
 }
 
 fn stop(home: &McliHome, json: bool) -> Result<String, McliError> {

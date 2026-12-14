@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use mcli_contracts::{Escalation, Finding as Report, OnUnavailable, Patch};
+use mcli_contracts::{Escalation, Finding as Report, OnUnavailable, Patch, Registry};
 use mcli_core::{Decision, Mode};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -12,12 +12,16 @@ pub struct RulePolicy {
     pub mode: Mode,
     pub on_unavailable: OnUnavailable,
     pub remediation_pattern: Option<String>,
+    /// Explains the rule's findings; never changes a decision (plan 14 part A).
+    pub concepts: Vec<String>,
 }
 
 /// An immutable set of rules. `BTreeMap` keeps iteration deterministic (G7).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PolicySnapshot {
     pub revision: String,
+    /// The concept registry the rules' concepts come from.
+    pub ontology_revision: String,
     pub rules: BTreeMap<String, RulePolicy>,
 }
 
@@ -25,6 +29,7 @@ impl Default for PolicySnapshot {
     fn default() -> Self {
         Self {
             revision: "rev-0".into(),
+            ontology_revision: Registry::builtin().revision().into(),
             rules: BTreeMap::new(),
         }
     }

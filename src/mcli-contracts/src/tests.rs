@@ -31,13 +31,14 @@ fn roundtrip(kind: Kind, bytes: &[u8]) -> Value {
         Kind::Telemetry => go::<TelemetryEnvelope>(kind, bytes),
         Kind::Manifest => go::<CapabilityManifest>(kind, bytes),
         Kind::Health => go::<HealthReport>(kind, bytes),
+        Kind::Registry => go::<RegistryDocument>(kind, bytes),
         Kind::RegistryIndex | Kind::Catalog | Kind::TokenRequest | Kind::Token => {
             parse(kind, bytes).unwrap()
         }
     }
 }
 
-const DOCUMENTS: [Kind; 9] = [
+const DOCUMENTS: [Kind; 10] = [
     Kind::HookRequest,
     Kind::HookResponse,
     Kind::InjectRequest,
@@ -47,6 +48,7 @@ const DOCUMENTS: [Kind; 9] = [
     Kind::Telemetry,
     Kind::Manifest,
     Kind::Health,
+    Kind::Registry,
 ];
 
 // 02-TC-01
@@ -168,4 +170,189 @@ fn an_mcp_tool_call_is_a_telemetry_event() {
     v["event_type"] = "mcp.tool_invoked".into();
     v.as_object_mut().unwrap().remove("metrics");
     parse(Kind::Telemetry, &serde_json::to_vec(&v).unwrap()).unwrap();
+}
+
+// 14-TC-07
+#[test]
+fn a_broken_registry_is_rejected_naming_the_concept() {
+    let bytes = &fixtures("valid", Kind::Registry)[0].1;
+    let good: Value = serde_json::from_slice(bytes).unwrap();
+    Registry::parse(bytes).unwrap();
+    type Change = fn(&mut Value);
+    let cases: [(Change, &str); 8] = [
+        (
+            |v| v["concepts"][1]["id"] = v["concepts"][0]["id"].clone(),
+            "duplicate id",
+        ),
+        (
+            |v| v["concepts"][1]["iri"] = v["concepts"][0]["iri"].clone(),
+            "duplicate IRI",
+        ),
+        (
+            |v| v["concepts"][1]["parents"] = serde_json::json!(["x:missing"]),
+            "x:missing",
+        ),
+        (
+            |v| v["concepts"][0]["parents"] = serde_json::json!(["dev:commit"]),
+            "tier inversion",
+        ),
+        (
+            |v| v["concepts"][2]["parents"] = serde_json::json!(["dev:commit"]),
+            "cycle",
+        ),
+        (
+            |v| v["concepts"][2]["replaced_by"] = "x:gone".into(),
+            "x:gone",
+        ),
+        (
+            |v| v["bindings"][0]["concepts"] = serde_json::json!(["x:unbound"]),
+            "x:unbound",
+        ),
+        (
+            |v| {
+                let again = v["bindings"][0].clone();
+                v["bindings"].as_array_mut().unwrap().push(again);
+            },
+            "duplicate binding",
+        ),
+    ];
+    for (change, expect) in cases {
+        let mut v = good.clone();
+        change(&mut v);
+        let faults = Registry::parse(&serde_json::to_vec(&v).unwrap()).unwrap_err();
+        let text = format!("{faults:?}");
+        assert!(text.contains(expect), "{expect}: {text}");
+    }
+}
+
+#[test]
+fn providers_never_reference_each_other_and_prov_stays_consistent() {
+    let mut v = serde_json::to_value(Registry::builtin().document()).unwrap();
+    let concepts = v["concepts"].as_array_mut().unwrap();
+    for c in concepts.iter_mut() {
+        if c["id"] == "cloud.aws:identity" {
+            c["links"] = serde_json::json!([{"rel": "like", "id": "cloud.gcp:identity"}]);
+        }
+        if c["id"] == "dev:commit" {
+            c["parents"] = serde_json::json!(["prov:activity", "prov:entity"]);
+        }
+    }
+    let faults = Registry::parse(&serde_json::to_vec(&v).unwrap()).unwrap_err();
+    let text = format!("{faults:?}");
+    assert!(text.contains("another provider"), "{text}");
+    assert!(text.contains("activity and an entity"), "{text}");
+}
+
+#[test]
+fn removed_and_redefined_ids_are_breaking() {
+    let old = Registry::builtin();
+    let changed = |change: fn(&mut RegistryDocument)| {
+        let mut document = old.document().clone();
+        change(&mut document);
+        let new = Registry::parse(&serde_json::to_vec(&document).unwrap()).unwrap();
+        registry_breaking_changes(old, &new)
+    };
+    assert!(changed(|_| {}).is_empty());
+    let found = changed(|d| d.concepts.retain(|c| c.id != "payments:payment"));
+    assert_eq!(found, ["payments:payment removed"]);
+    let found = changed(|d| {
+        let c = d.concepts.iter_mut().find(|c| c.id == "payments:payment");
+        c.unwrap().iri = "payments#Other".into();
+    });
+    assert_eq!(found, ["payments:payment redefined"]);
+}
+
+#[test]
+fn the_revision_ignores_order_and_follows_content() {
+    let old = Registry::builtin();
+    let reload = |d: &RegistryDocument| Registry::parse(&serde_json::to_vec(d).unwrap()).unwrap();
+    let mut document = old.document().clone();
+    document.concepts.reverse();
+    document.bindings.reverse();
+    assert_eq!(reload(&document).revision(), old.revision());
+    document.concepts[0].label.push('!');
+    assert_ne!(reload(&document).revision(), old.revision());
+    assert!(old.revision().starts_with("sha256:") && old.revision().len() == 71);
+}
+
+#[test]
+fn the_base_iri_is_configuration() {
+    struct Vars(Option<&'static str>);
+    impl mcli_core::Env for Vars {
+        fn var(&self, key: &str) -> Option<std::ffi::OsString> {
+            assert_eq!(key, BASE_IRI_VAR);
+            self.0.map(Into::into)
+        }
+    }
+    let registry = Registry::builtin();
+    let configured = base_iri(&Vars(None)).unwrap();
+    assert!(configured.ends_with('/'));
+    let other = base_iri(&Vars(Some("https://example.org/onto/"))).unwrap();
+    assert_eq!(
+        registry.iri("sec:sql-injection", &other).unwrap(),
+        "https://example.org/onto/sec#SqlInjection"
+    );
+    assert_eq!(
+        registry.iri("prov:activity", &other).unwrap(),
+        "http://www.w3.org/ns/prov#Activity"
+    );
+    assert_eq!(registry.iri("x:none", &other), None);
+    for bad in ["", "example.org/", "https://example.org", "https://a b/"] {
+        assert!(base_iri(&Vars(Some(bad))).is_err(), "{bad:?}");
+    }
+    // Our own terms are written relative to the base, never with it.
+    for c in registry.concepts().filter(|c| c.tier >= 3) {
+        assert!(!c.iri.contains("://"), "{}", c.iri);
+    }
+}
+
+#[test]
+fn contract_concepts_are_bounded_unique_ids() {
+    let bytes = &fixtures("valid", Kind::HookResponse)[0].1;
+    let good: Value = serde_json::from_slice(bytes).unwrap();
+    let many: Vec<String> = (0..33).map(|i| format!("sec:c{i}")).collect();
+    for bad in [
+        serde_json::json!(["Not An Id"]),
+        serde_json::json!(["sec:a", "sec:a"]),
+        serde_json::json!(many),
+    ] {
+        let mut v = good.clone();
+        v["findings"][0]["concepts"] = bad.clone();
+        assert!(
+            parse(Kind::HookResponse, &serde_json::to_vec(&v).unwrap()).is_err(),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn documents_without_concepts_still_parse() {
+    let pack = br#"{"apiVersion":"mcli/v1","kind":"Pack","name":"a","version":"1.0.0",
+        "class":"security","rules":[{"id":"r","engine":"wasm","source":"r.wasm",
+        "severity":"low","default_mode":"warn","on_unavailable":"skip"}]}"#;
+    let pack: Pack = decode(Kind::Pack, pack).unwrap();
+    assert!(pack.rules[0].concepts.is_empty() && pack.ontology_revision.is_none());
+}
+
+#[test]
+fn new_event_types_carry_no_hook_metrics() {
+    let bytes = &fixtures("valid", Kind::Telemetry)[0].1;
+    let mut v: Value = serde_json::from_slice(bytes).unwrap();
+    v.as_object_mut().unwrap().remove("metrics");
+    for name in ["verb.ran", "agent.action", "pack.built", "ontology.built"] {
+        v["event_type"] = name.into();
+        let e: TelemetryEnvelope =
+            decode(Kind::Telemetry, &serde_json::to_vec(&v).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(e.event_type).unwrap(), name);
+    }
+}
+
+#[test]
+fn mediation_requests_carry_concepts() {
+    let request = pb::mcli::mediation::v1::MediationRequest {
+        concepts: vec!["sec:sql-injection".into()],
+        ontology_revision: Registry::builtin().revision().into(),
+        ..Default::default()
+    };
+    assert_eq!(request.concepts.len(), 1);
 }

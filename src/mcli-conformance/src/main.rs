@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use mcli_contracts::{inspect, read_limited, Fault, Kind};
+use mcli_contracts::{inspect, read_limited, Fault, Kind, Registry};
 use serde_json::{json, Value};
 
 const PACK_FILE: &str = "mcli-pack.yaml";
@@ -69,7 +69,11 @@ fn main() -> ExitCode {
 
 fn validate(kind: Kind, path: &Path) -> Result<Vec<Fault>, String> {
     let bytes = read_limited(path).map_err(|e| e.message)?;
-    Ok(inspect(kind, &bytes).1)
+    let (document, mut faults) = inspect(kind, &bytes);
+    if let Some(document) = document {
+        faults.extend(Registry::builtin().check_document(kind, &document));
+    }
+    Ok(faults)
 }
 
 fn validate_pack(dir: &Path) -> Result<Vec<Fault>, String> {
@@ -88,6 +92,7 @@ fn validate_pack(dir: &Path) -> Result<Vec<Fault>, String> {
     let Some(pack) = document else {
         return Ok(faults);
     };
+    faults.extend(Registry::builtin().check_document(Kind::Pack, &pack));
     for (list, keys) in [
         ("rules", ["source", "remediation"]),
         ("patterns", ["params", "files"]),

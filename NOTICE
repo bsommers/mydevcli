@@ -5,3 +5,10 @@ Licensed under the Apache License, Version 2.0; see LICENSE.
 
 contracts/proto/google/rpc/status.proto is from googleapis,
 Copyright Google LLC, Apache License 2.0; comments trimmed.
+
+The concept registry (contracts/ontology/registry.json) names terms from:
+- BFO 2020 (https://github.com/BFO-ontology/BFO-2020), licence CC-BY-4.0.
+- PROV-O 2013-04-30 (https://www.w3.org/TR/prov-o/), W3C Document Licence.
+- NIST SP 800-53 Rev. 5 control identifiers. Licence:
+  US government work; not under US copyright
+  The mappings to them are claims of this project, not of NIST.

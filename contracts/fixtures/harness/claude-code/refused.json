@@ -1,0 +1,31 @@
+{
+  "input": {
+    "session_id": "abc123",
+    "transcript_path": "/x.jsonl",
+    "cwd": "${WS}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "${WS}/src/users.ts",
+      "content": "const a = 1;\n"
+    },
+    "tool_use_id": "toolu_01"
+  },
+  "daemon": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_request",
+        "message": "a path is outside the workspace root"
+      }
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout_json": [
+      "systemMessage",
+      "a path is outside the workspace root"
+    ]
+  }
+}

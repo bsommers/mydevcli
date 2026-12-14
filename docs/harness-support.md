@@ -4,6 +4,9 @@ What each harness offers, from its documentation as read on 2026-12-13. Nothing 
 against a running harness. "unverified" means the documentation read did not settle it.
 Re-check before writing an adapter (plan 04).
 
+Only the Claude Code adapter and git hooks are implemented, and the adapter has not been run
+against a live Claude Code. Every other row is research.
+
 ## Tiers
 
 | Tier | Meaning | What `mcli` does |

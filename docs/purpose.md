@@ -2,6 +2,9 @@
 
 [← Documentation](README.md)
 
+`mcli` is the front door to software factories: the main way people use them, whether the
+factory is dim, dark or something else, at any autonomy level from 1 to 5.
+
 ## Problem
 
 AI coding assistants and developers change code faster than review can apply an
@@ -16,7 +19,7 @@ It has two aims, in this order:
 2. **[An architecture that supports it](architecture.md).** A thin local surface and one agent,
    with optional parts and upstream services that can be added or dropped.
 
-Both are largely design today; see the status in each.
+Both are still largely design; see the status in each.
 
 This rests on the design input in `spec/mcli.md`. No measurements of the problem exist yet.
 
@@ -26,12 +29,12 @@ These are design constraints from [the build plan](../plans/README.md#global-con
 
 | Goal | Enforced today? |
 |---|---|
-| No hook decision waits on the network | no hooks yet |
+| No hook decision waits on the network | hooks call only the local agent |
 | Repo files and local settings can only tighten signed org rules | no (plans 07, 08) |
 | Unsigned packs are never loaded | no (plan 07) |
-| Source code, paths and raw identities stay out of telemetry | schema rejects them; no emitter yet |
+| Source code, paths and raw identities stay out of telemetry | yes: scrubbed before storage, schema checked (plan 05) |
 | Same inputs give byte-identical decisions | no engine yet |
-| mcli never commits or edits the git index | no git integration yet |
+| Hooks and shims never commit or edit the git index on their own | yes for the installed git hooks (plan 04) |
 
 ## Security boundaries today
 
@@ -40,7 +43,8 @@ These are design constraints from [the build plan](../plans/README.md#global-con
 | Another local user plants `~/.mcli` | ownership and mode checks, `0700` state directories | `mcli-core` |
 | Hostile document exhausts memory or CPU | 8 MiB size limit, depth 64, pre-parse depth scan | `mcli-contracts` |
 | Pack reads files outside itself | relative paths only, no `..`; symlinks resolved and checked | `mcli-contracts`, `mcli-conformance` |
+| Telemetry sent without being asked | export off unless configured; `OTEL_*` ignored; `https` except loopback | `mcli-telemetry` |
 | Test services reachable from the network | mocks refuse non-loopback addresses | `mcli-mocks` |
 
 `mcli-conformance` checks the shape of a pack. It does **not** verify signatures, and passing
-it does not make a pack trustworthy.
+it does not make a pack trustworthy. Hooks are guardrails, not a security boundary.

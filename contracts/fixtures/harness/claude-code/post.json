@@ -1,0 +1,54 @@
+{
+  "input": {
+    "session_id": "abc123",
+    "transcript_path": "/x.jsonl",
+    "cwd": "${WS}",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "${WS}/src/users.ts",
+      "content": "const a = 1;\n"
+    },
+    "tool_use_id": "toolu_01",
+    "tool_response": {
+      "filePath": "${WS}/src/users.ts"
+    },
+    "duration_ms": 3
+  },
+  "daemon": {
+    "status": 200,
+    "body": {
+      "api_version": "v1",
+      "request_id": "x",
+      "decision": "deny",
+      "mode": "enforce",
+      "findings": [
+        {
+          "rule_id": "sec/sql",
+          "severity": "high",
+          "message": "string-built SQL",
+          "path": "src/users.ts",
+          "line": 2
+        }
+      ],
+      "patch": null,
+      "remediation_pattern": null,
+      "escalation": null,
+      "degraded": [],
+      "config_revision": "rev-0"
+    }
+  },
+  "expect": {
+    "exit": 2,
+    "trigger": "PostToolUse",
+    "payload": {
+      "kind": "file_write",
+      "path": "src/users.ts",
+      "content": "const a = 1;\n"
+    },
+    "stderr": [
+      "string-built SQL"
+    ]
+  }
+}

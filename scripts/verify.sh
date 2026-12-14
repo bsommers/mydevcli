@@ -50,7 +50,7 @@ all_stages() {
 }
 
 stage_tier() {
-  all_stages | awk -F'\t' -v s="$1" '$1==s{print $2; exit}'
+  all_stages | awk -F'\t' -v s="$1" '$1==s && !seen++{print $2}'
 }
 
 cmd_for() {
@@ -163,8 +163,16 @@ for s in "${stages[@]}"; do
   if bash -c "$c" >"$d/log" 2>&1; then st=PASS; else st=FAIL; fi
   echo "$st" >"$d/status"
   if [ "$st" = FAIL ]; then
-    { grep -E '^(error|warning|FAIL|FAILED|E   )(\[|:| )|panicked at|^test .* FAILED|^failures:|^--- FAIL:|^AssertionError' "$d/log" || tail -n 25 "$d/log"; } \
+    # A panic's message is on the lines after its location.
+    excerpt=$(awk '/^(error|warning|FAIL|FAILED|E   )(\[|:| )|^test .* FAILED|^failures:|^--- FAIL:|^AssertionError/ && n<1 {n=1}
+      /panicked at/ {n=4}
+      n>0 {print; n--}' "$d/log")
+    { if [ -n "$excerpt" ]; then printf '%s\n' "$excerpt"; else tail -n 25 "$d/log"; fi; } \
       | awk '!seen[$0]++' | head -40 >"$d/fail.txt"
+    # CI keeps no result tree, so show the cause in the job log.
+    if [ -n "${CI:-}" ]; then
+      { echo "--- $s: fail.txt"; tail -n 40 "$d/fail.txt"; } >&2
+    fi
   fi
   printf '%s\t%s\t%s\t%s\n' "$s" "$tr" "$st" $((SECONDS-t0)) >>"$new"
 done

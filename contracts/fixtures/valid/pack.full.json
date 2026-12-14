@@ -24,7 +24,10 @@
         "PreToolUse",
         "git:pre-commit"
       ],
-      "remediation_pattern": "db/parameterized-query"
+      "remediation_pattern": "db/parameterized-query",
+      "concepts": [
+        "sec:sql-injection"
+      ]
     }
   ],
   "patterns": [
@@ -35,6 +38,9 @@
       "files": "template/",
       "provides": [
         "refund-handler"
+      ],
+      "concepts": [
+        "payments:payment"
       ]
     }
   ],
@@ -54,5 +60,6 @@
         "api-route-created"
       ]
     }
-  ]
+  ],
+  "ontology_revision": "sha256:abababababababababababababababababababababababababababababababab"
 }

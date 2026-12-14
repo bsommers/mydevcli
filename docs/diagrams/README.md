@@ -9,7 +9,7 @@ Each `.mmd` is the source and SVG and PNG are rendered from it, except where not
 | [architecture](architecture.svg) ([drawio](architecture.drawio), [ASCII](ascii_architecture.txt)) | crates and services | built and planned |
 | [developer-experience](developer-experience.svg) | what a developer sees | design, mostly not built |
 | [document-validation](document-validation.svg) | how a document is checked | built |
-| [hook-flow](hook-flow.svg) | one hook evaluation | agent built; shims and rules planned |
+| [hook-flow](hook-flow.svg) | one hook evaluation | shims and agent built; rules planned |
 | [rule-lifecycle](rule-lifecycle.svg) | capability lifecycle | planned |
 | [roadmap](roadmap.svg) | plan dependencies (main ones) | current |
 

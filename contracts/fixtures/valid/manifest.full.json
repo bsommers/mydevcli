@@ -29,5 +29,9 @@
     "owner_team": "ea",
     "source_repo": "git@example:ea/adr",
     "prov_entity_uri": "urn://prov/adr-7"
-  }
+  },
+  "concepts": [
+    "sec:sql-injection"
+  ],
+  "ontology_revision": "sha256:abababababababababababababababababababababababababababababababab"
 }

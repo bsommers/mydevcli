@@ -76,6 +76,8 @@ wire_enum!(EventType as event_type {
     SyncCompleted = "sync.completed", ConfigApplied = "config.applied",
     ConfigRejected = "config.rejected", CapabilityChanged = "capability.changed",
     McpToolInvoked = "mcp.tool_invoked",
+    VerbRan = "verb.ran", AgentAction = "agent.action",
+    PackBuilt = "pack.built", OntologyBuilt = "ontology.built",
 });
 
 wire_enum!(CapabilityKind as capability_kind {
@@ -162,6 +164,8 @@ pub struct HookEvalResponse {
     pub escalation: Option<Escalation>,
     pub degraded: Vec<String>,
     pub config_revision: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ontology_revision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -173,6 +177,8 @@ pub struct Finding {
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub concepts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -230,6 +236,8 @@ pub struct Pack {
     pub targeting: Option<Targeting>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mcp_bindings: Vec<McpBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ontology_revision: Option<String>,
 }
 
 /// Which workspaces a pack applies to; an empty list does not restrict.
@@ -271,6 +279,8 @@ pub struct Rule {
     pub triggers: Vec<Trigger>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remediation_pattern: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub concepts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -282,6 +292,8 @@ pub struct Pattern {
     pub files: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub provides: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub concepts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -340,6 +352,10 @@ pub struct TelemetryEnvelope {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Metrics>,
     pub provenance: Provenance,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub concepts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ontology_revision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -394,6 +410,10 @@ pub struct CapabilityManifest {
     pub fallback: Fallback,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Ownership>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub concepts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ontology_revision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,11 +1,12 @@
 %% Solid: built. Dashed: planned (plan number in brackets).
 flowchart LR
   subgraph ws["Developer workstation (Rust)"]
-    shim["git and assistant shims [04]"]:::planned
+    shim["git and assistant shims [04]"]
     cli["mcli CLI"]
     agent["mcli-agent daemon [03]"]
     engine["rule engine [06]"]:::planned
     packs["packs and mcli.lock [07]"]:::planned
+    telemetry["mcli-telemetry [05]"]
     contracts["mcli-contracts"]
     conf["mcli-conformance"]
     core["mcli-core"]
@@ -16,7 +17,8 @@ flowchart LR
     mediator["mediator [20]"]:::planned
   end
   mocks["mcli-mock: registry, MCP Forge, mediator"]
-  shim -. "IF-06 unix socket" .-> agent
+  shim -- "IF-06 unix socket" --> agent
+  agent --> telemetry
   agent -.-> engine -.-> packs
   packs -. IF-02 .-> registry
   agent -. IF-03 .-> forge

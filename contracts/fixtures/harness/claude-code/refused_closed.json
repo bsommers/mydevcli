@@ -1,0 +1,32 @@
+{
+  "input": {
+    "session_id": "abc123",
+    "transcript_path": "/x.jsonl",
+    "cwd": "${WS}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "${WS}/src/users.ts",
+      "content": "const a = 1;\n"
+    },
+    "tool_use_id": "toolu_01"
+  },
+  "daemon": {
+    "status": 413,
+    "body": {
+      "error": {
+        "code": "too_large",
+        "message": "the request body is over the size limit"
+      }
+    }
+  },
+  "expect": {
+    "exit": 2,
+    "stderr": [
+      "refused",
+      "over the size limit"
+    ]
+  },
+  "class": "critical"
+}

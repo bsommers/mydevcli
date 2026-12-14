@@ -5,6 +5,11 @@
   "trace_id": "0123456789abcdef0123456789abcdef",
   "span_id": "0123456789abcdef",
   "event_type": "hook.evaluated",
+  "concepts": [
+    "sec:sql-injection",
+    "dev:hook-evaluation"
+  ],
+  "ontology_revision": "sha256:c56462d4cfbb3f014491b2221d60d10d2367f54cd850c9149263361084d884a6",
   "actor": {
     "developer_id": "892d2771c3d94d7231af5c33ef5c7ba7343e18f3b76273f278a253b057e07a3a",
     "surface": "claude-code",

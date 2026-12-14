@@ -135,3 +135,67 @@ fn unreadable_input_and_usage_errors_exit_2() {
     assert_eq!(run(&["validate-plugin", "/nonexistent"]).0, Some(2));
     assert_eq!(run(&["validate-nothing"]).0, Some(2));
 }
+
+// 14-TC-08
+#[test]
+fn packs_must_name_known_lower_tier_concepts() {
+    let rule = "concepts: [sec:sql-injection]";
+    for (to, expect) in [
+        ("concepts: [sec:nope]", "unknown concept"),
+        ("concepts: [prov:activity]", "tier 2"),
+        ("concepts: []", "no concept"),
+        ("", "no concept"),
+    ] {
+        broken(|p| edit(p, rule, to), &["/rules/0/concepts", expect]);
+    }
+    broken(
+        |p| {
+            edit(
+                p,
+                ", concepts: [sec:parameterized-query, payments:customer-record]",
+                "",
+            )
+        },
+        &["/patterns/0/concepts"],
+    );
+    broken(
+        |p| edit(p, "ontology_revision:", "# was:"),
+        &["/ontology_revision"],
+    );
+}
+
+#[test]
+fn manifests_and_events_are_held_to_the_registry() {
+    let dir = tempfile::tempdir().unwrap();
+    for (command, file, from, to, expect) in [
+        (
+            "validate-plugin",
+            "manifest.json",
+            "sec:sql-injection",
+            "sec:nope",
+            "/concepts/0",
+        ),
+        (
+            "validate-plugin",
+            "manifest.json",
+            "\"concepts\"",
+            "\"tier4_schemas\"",
+            "/concepts",
+        ),
+        (
+            "validate-telemetry",
+            "telemetry.json",
+            "sec:sql-injection",
+            "prov:entity",
+            "/concepts/0",
+        ),
+    ] {
+        let text = std::fs::read_to_string(golden().join(file)).unwrap();
+        assert!(text.contains(from), "{from}");
+        let path = dir.path().join(file);
+        std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+        let (code, out) = check(command, &path);
+        assert_eq!(code, Some(1), "{out}");
+        assert!(out.contains(expect), "{out}");
+    }
+}

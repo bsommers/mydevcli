@@ -16,11 +16,21 @@ compiler in the agent. This ADR widens tier 3 and moves all reasoning out of the
 | 1 top | A small subset of BFO 2020: entity, continuant, occurrent, independent continuant, material entity, specifically and generically dependent continuant, quality, role, disposition, process, site, temporal region | BFO, imported unchanged |
 | 2 middle | CCO modules (agent, information entity, event, artifact, time first); PROV-O and its BFO alignment; our `sec`, `infra` and `swdev` modules that model NIST material | CCO, W3C, ours |
 | 3 domain | `sec`, `infra`, `dev`, `cloud` (provider-neutral) with one module each for `cloud.aws`, `cloud.azure`, `cloud.gcp`, `cloud.oci`, `cloud.alibaba`, others later; business domains such as `payments` | ours |
-| 4 instance | Reified individuals: a repo, file version, schema (OpenAPI, Protobuf, SQL), graph, cloud resource, rule, pattern, pack version, ontology build, verb run | generated |
+| 4 instance | Reified individuals: a repo, file version, schema (OpenAPI, Protobuf, SQL), graph, cloud resource, rule, pattern, pack version, policy-as-code, ontology build, verb run | generated; policies are authored |
 
 A lower tier specialises or instantiates a higher one, never the reverse. A provider module
 maps its terms to neutral `cloud` concepts; providers never reference each other. Tier 4 about
 a workstation stays on the workstation (G5).
+
+Policies-as-code are tier 4 artifacts informed by tier 3 domain ontologies
+([plan 25](../../plans/25-policy-as-code.md)).
+
+### Base IRI
+The base of our own IRIs (`<base>` in plan 14) is configurable and can be changed.
+`https://chariot.org/` is an example for now; nothing may hard-code it. Contracts, packs and
+output carry concept ids, so a change of base does not alter them. It does change our IRIs in
+the registry and therefore `ontology_revision`. Imported IRIs (BFO, CCO, PROV-O) are not
+affected.
 
 ### NIST material
 NIST frameworks and catalogs are documents, not ontologies, and none is imported as one. Our
@@ -83,9 +93,17 @@ Caveats:
 - The alignment was built against an earlier CCO release; plan 14 re-checks it against the
   pinned one.
 
+### Stewardship
+- The organisation's ontologists own creation and stewardship of tier 1 and tier 2 (tier 1 is
+  almost certainly BFO).
+- Ontologists and other governance teams select domain stewards for tier 3 and tier 4.
+- Generally engineers, developers and specific teams are responsible for tier 4 and its
+  alignment with tier 3.
+- Most users never have to see tier 1 or tier 2; the tooling handles it.
+
 ### Governance and versioning
 - Sources live in `ontology/` as Turtle, one module per file, reviewed like code. Each module
-  has a named owner. Imports are vendored at a pinned release with digests; no build fetches
+  has a named steward (above). Imports are vendored at a pinned release with digests; no build fetches
   "latest".
 - An IRI and an id are never reused or redefined. Terms are deprecated with `replaced_by`.
 - The registry has a semantic version and a digest. Adding terms is minor; changing a parent

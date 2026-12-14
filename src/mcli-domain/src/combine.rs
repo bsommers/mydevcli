@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use mcli_contracts::HookEvalResponse;
+use mcli_contracts::{Finding as Report, HookEvalResponse};
 use mcli_core::{Decision, Mode};
 
 use crate::policy::{Finding, PolicySnapshot};
@@ -63,7 +63,7 @@ pub fn combine(findings: &[Finding], snapshot: &PolicySnapshot) -> HookEvalRespo
             .map(|(mode, _)| *mode)
             .max()
             .unwrap_or(Mode::Enforce),
-        findings: shown.iter().map(|(_, f)| f.report.clone()).collect(),
+        findings: shown.iter().map(|(_, f)| report(f, snapshot)).collect(),
         patch: decider
             .filter(|_| decision == Decision::Patch)
             .and_then(|f| f.patch.clone()),
@@ -75,7 +75,19 @@ pub fn combine(findings: &[Finding], snapshot: &PolicySnapshot) -> HookEvalRespo
             .and_then(|f| f.escalation.clone()),
         degraded: Vec::new(),
         config_revision: snapshot.revision.clone(),
+        ontology_revision: Some(snapshot.ontology_revision.clone()),
     }
+}
+
+/// The finding as reported, with its rule's concepts looked up.
+fn report(finding: &Finding, snapshot: &PolicySnapshot) -> Report {
+    let mut report = finding.report.clone();
+    if let Some(rule) = snapshot.rules.get(&report.rule_id) {
+        if !rule.concepts.is_empty() {
+            report.concepts.clone_from(&rule.concepts);
+        }
+    }
+    report
 }
 
 /// Total over every field, so findings that compare equal are identical (G7).
@@ -83,7 +95,7 @@ fn order(a: &Finding, b: &Finding) -> Ordering {
     fn key(f: &Finding) -> impl Ord + '_ {
         let r = &f.report;
         (
-            (&r.rule_id, &r.path, r.line, &r.message),
+            (&r.rule_id, &r.path, r.line, &r.message, &r.concepts),
             (r.severity as u8, f.verdict),
             f.patch.as_ref().map(|p| (&p.unified_diff, &p.base_sha256)),
             f.escalation
@@ -120,10 +132,12 @@ mod tests {
                         mode: *mode,
                         on_unavailable: OnUnavailable::Skip,
                         remediation_pattern: Some(format!("pattern/{id}")),
+                        concepts: Vec::new(),
                     };
                     (id.to_string(), rule)
                 })
                 .collect(),
+            ..PolicySnapshot::default()
         }
     }
 
@@ -149,6 +163,7 @@ mod tests {
                 message: "m".into(),
                 path: Some("a.rs".into()),
                 line: Some(1),
+                concepts: Vec::new(),
             },
             verdict,
             patch: (verdict == Decision::Patch).then(|| patch(rule)),
@@ -382,6 +397,24 @@ mod tests {
         assert_eq!(combine(&[input], &snap), golden);
     }
 
+    // 14-TC-09: concepts explain a finding and change nothing else.
+    #[test]
+    fn findings_take_their_rules_concepts_without_changing_the_decision() {
+        let mut snap = snapshot(&[("a", Mode::Enforce)]);
+        let found = [finding("a", Decision::Deny), finding("x", Decision::Deny)];
+        let plain = combine(&found, &snap);
+        snap.rules.get_mut("a").unwrap().concepts = vec!["sec:sql-injection".into()];
+        let mut tagged = combine(&found, &snap);
+        assert_eq!(tagged.findings[0].concepts, ["sec:sql-injection"]);
+        assert!(tagged.findings[1].concepts.is_empty());
+        assert_eq!(
+            tagged.ontology_revision.as_deref(),
+            Some(mcli_contracts::Registry::builtin().revision())
+        );
+        tagged.findings[0].concepts.clear();
+        assert_eq!(tagged, plain);
+    }
+
     // A violation must not pass because its fix is missing.
     #[test]
     fn a_patch_verdict_without_a_patch_denies() {
@@ -393,6 +426,7 @@ mod tests {
                 message: "m".into(),
                 path: None,
                 line: None,
+                concepts: Vec::new(),
             },
             verdict: Decision::Patch,
             patch: None,

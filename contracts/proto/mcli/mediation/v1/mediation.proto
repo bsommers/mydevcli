@@ -17,6 +17,9 @@ message MediationRequest {
   string mcli_lock_digest = 8;
   ContextSummary context = 9;
   string prov_activity_id = 10;
+  // Concept ids (tier 3 or 4) and the registry they come from.
+  repeated string concepts = 11;
+  string ontology_revision = 12;
 }
 
 message ContextSummary {

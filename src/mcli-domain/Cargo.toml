@@ -19,5 +19,9 @@ name = "domain_boundary"
 path = "../../tests/integration/domain_boundary.rs"
 
 [[test]]
+name = "concept_latency"
+path = "../../tests/perf/concept_latency.rs"
+
+[[test]]
 name = "agent_faults"
 path = "../../tests/torture/agent_faults.rs"
