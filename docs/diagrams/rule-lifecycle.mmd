@@ -1,0 +1,11 @@
+%% The lifecycle values exist in contracts/; transitions are planned (plans 10, 17).
+stateDiagram-v2
+  [*] --> candidate
+  candidate --> shadow : observe only
+  shadow --> trial
+  trial --> active
+  active --> deprecated
+  deprecated --> disabled
+  candidate --> rejected
+  shadow --> rejected
+  trial --> rejected

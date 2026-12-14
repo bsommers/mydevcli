@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 200" role="img" aria-label="mcli: signed packs for git and AI assistant actions">
+  <rect width="900" height="200" rx="16" fill="#0d1117"/>
+  <path d="M96 48l52 20v34c0 30-22 48-52 58-30-10-52-28-52-58V68z" fill="none" stroke="#58a6ff" stroke-width="6"/>
+  <path d="M74 102l16 16 30-32" fill="none" stroke="#3fb950" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="190" y="112" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="72" font-weight="700" fill="#f0f6fc">mcli</text>
+  <text x="192" y="152" font-family="system-ui,Segoe UI,Helvetica,sans-serif" font-size="22" fill="#8b949e">Local-first checks for git and AI coding assistant actions</text>
+</svg>

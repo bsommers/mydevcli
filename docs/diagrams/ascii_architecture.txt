@@ -1,0 +1,20 @@
+ WORKSTATION (Rust)                                     UPSTREAM (Go, optional)
+
+  git / assistant                                        +--------------------+
+        |                                        IF-02   | pack registry [18] |
+        v                                      .........>+--------------------+
+  : shims [04] :..IF-06..> : mcli-agent [03] : . IF-03 ..> : MCP Forge [19]   :
+                                |            . IF-04 ..> : mediator [20]     :
+                                v
+                      : rule engine [06] : --> : packs, lock [07] :
+
+  +----------+     +------------------+     +------------------+     +-----------+
+  | mcli CLI |     | mcli-conformance |     |    mcli-mock     |     |           |
+  +----+-----+     +--------+---------+     +--------+---------+     |           |
+       |                    +-----------+------------+               |           |
+       |                                v                            |           |
+       |                       +----------------+                    | contracts/|
+       +---------------------->|   mcli-core    |<---- mcli-contracts <--- files |
+                               +----------------+                    +-----------+
+
+  +--+ / | |  built          : :  and dotted lines  planned (plan number in brackets)

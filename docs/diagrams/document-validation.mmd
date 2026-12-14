@@ -1,0 +1,18 @@
+%% Built: src/mcli-contracts/src/document.rs
+flowchart TD
+  in["bytes"] --> size{"over 8 MiB?"}
+  size -- yes --> no["fault"]
+  size -- no --> kind{"starts with { or [ ?"}
+  kind -- JSON --> jd{"nesting over 64?"}
+  kind -- YAML --> yd{"nesting or indentation too deep?"}
+  jd -- yes --> no
+  yd -- yes --> no
+  jd -- no --> parse["parse"]
+  yd -- no --> parse
+  parse --> schema["JSON Schema"]
+  schema --> sem{"a pack?"}
+  sem -- yes --> paths["unique ids, paths stay inside"]
+  sem -- no --> result
+  paths --> result{"any faults?"}
+  result -- yes --> no
+  result -- no --> ok["typed value"]

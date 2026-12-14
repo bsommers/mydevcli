@@ -1,0 +1,7 @@
+mcli (mydevcli)
+Copyright 2026 Bill Sommers
+
+Licensed under the Apache License, Version 2.0; see LICENSE.
+
+contracts/proto/google/rpc/status.proto is from googleapis,
+Copyright Google LLC, Apache License 2.0; comments trimmed.

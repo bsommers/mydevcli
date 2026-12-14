@@ -5,4 +5,5 @@ members = ["src/mcli-cli", "src/mcli-conformance", "src/mcli-contracts", "src/mc
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+license = "Apache-2.0"
 publish = false

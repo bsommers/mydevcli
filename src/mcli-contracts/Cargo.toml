@@ -3,6 +3,7 @@ name = "mcli-contracts"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 jsonschema = { version = "0", default-features = false }

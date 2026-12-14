@@ -1,0 +1,12 @@
+%% Planned (plans 03, 04, 06). The message shapes exist today in contracts/.
+sequenceDiagram
+  participant A as Assistant or git
+  participant S as shim
+  participant D as mcli-agent
+  participant E as rule engine
+  A->>S: about to write src/users.ts
+  S->>D: POST /v1/hooks/evaluate
+  D->>E: evaluate against signed packs
+  E-->>D: finding sec/no-raw-sql
+  D-->>S: decision patch, unified diff, base_sha256
+  S-->>A: show finding and patch
