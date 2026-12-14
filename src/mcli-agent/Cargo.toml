@@ -13,6 +13,7 @@ mcli-contracts = { path = "../mcli-contracts" }
 mcli-core = { path = "../mcli-core" }
 mcli-domain = { path = "../mcli-domain" }
 mcli-engine = { path = "../mcli-engine" }
+mcli-lineage = { path = "../mcli-lineage" }
 mcli-packs = { path = "../mcli-packs" }
 mcli-telemetry = { path = "../mcli-telemetry" }
 rustix = { version = "1", features = ["fs", "process"] }
@@ -43,3 +44,11 @@ path = "../../tests/torture/telemetry_hooks.rs"
 [[test]]
 name = "telemetry_latency"
 path = "../../tests/perf/telemetry_latency.rs"
+
+[[test]]
+name = "lineage_events"
+path = "../../tests/integration/lineage_events.rs"
+
+[[test]]
+name = "lineage_unavailable"
+path = "../../tests/torture/lineage_unavailable.rs"

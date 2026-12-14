@@ -133,6 +133,11 @@ pub fn script(account: &Account, name: &str, previous: Option<&str>) -> String {
             "{} || exit 1\n{next}\n[ -x \"$next\" ] && exec \"$next\" \"$@\"\nexit 0",
             shim(account, "git:pre-commit")
         ),
+        // The commit is made: nothing here can stop it.
+        "post-commit" => format!(
+            "{}\n{next}\n[ -x \"$next\" ] && exec \"$next\" \"$@\"\nexit 0",
+            shim(account, "git:post-commit")
+        ),
         // Merges bypass `pre-commit`, so they are checked here.
         "pre-merge-commit" => format!(
             "{} || exit 1\n{next}\n[ -x \"$next\" ] && exec \"$next\" \"$@\"\nexit 0",

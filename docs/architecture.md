@@ -28,7 +28,7 @@ Solid boxes exist. Dashed boxes are planned, with the plan number.
 | Approved patterns and tools inside the assistant | local MCP server and proxy, capability registry, MCP Forge | planned [09, 10, 19] |
 | Architecture decisions applied to their work | architecture providers (Git ADRs, LeanIX) | planned [11] |
 | Warning of schema drift | scraper/differ adapter and drift hook | planned [12] |
-| "Why is this code like this?" | provenance graph, `mcli lineage` | planned [13] |
+| "Why is this code like this?" | provenance graph, `mcli lineage` | built, with gaps [13] |
 | A second opinion on risky changes, with a bounded wait | escalation to the AICL mediator | planned [15, 20] |
 | Their own numbers, and exactly what would be sent | local event log, `mcli stats`, `mcli telemetry show` | built [05] |
 | Findings and fixes in the editor | VS Code and JetBrains extensions | planned [23] |

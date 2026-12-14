@@ -1,0 +1,378 @@
+//! The daemon's side of lineage (plan 13): a thread that feeds the local store
+//! off the hook path, and the questions asked of it.
+
+use std::collections::BTreeMap;
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, SystemTime};
+
+use mcli_contracts::{HealthReport, HealthStatus, TelemetryEnvelope};
+use mcli_core::{ErrorCode, McliError, McliHome};
+use mcli_lineage::{trace, LineageGraph, Local, ProvStore, Ref};
+use mcli_telemetry::{LocalFacts, Tap};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+/// What lineage does not claim. It goes with every answer.
+pub const NOTE: &str = "records the actions mcli observed; it is not proof of compliance, \
+                        and the local store can be edited by its user";
+
+/// Records that may wait for the store.
+const QUEUE: usize = 1024;
+/// How often losses are written down when nothing else happens.
+const TICK: Duration = Duration::from_millis(500);
+/// How long stopping waits for the queue.
+const DRAIN_WAIT: Duration = Duration::from_secs(1);
+/// Files of one commit that are recorded; the rest are counted as lost.
+pub const MAX_COMMIT_FILES: usize = 1024;
+
+/// In a directory of its own, which the store tightens to 0700.
+pub fn store_path(home: &McliHome) -> PathBuf {
+    home.root().join("lineage/lineage.db")
+}
+
+/// Losses the store itself could not be told of: one byte each.
+fn missed_path(home: &McliHome) -> PathBuf {
+    home.root().join("lineage.missed")
+}
+
+/// Count records that never reached the store, without needing the store.
+pub fn note_missed(home: &McliHome, n: u64) {
+    let written = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(missed_path(home))
+        .and_then(|mut f| f.write_all(&vec![b'.'; n.min(4096) as usize]));
+    if let Err(e) = written {
+        tracing::warn!(error = %e, "lost lineage records could not be counted");
+    }
+}
+
+fn missed(home: &McliHome) -> u64 {
+    std::fs::metadata(missed_path(home)).map_or(0, |m| m.len())
+}
+
+enum Message {
+    Record(Box<TelemetryEnvelope>, LocalFacts),
+    Graph(Vec<Value>),
+    Flush(mpsc::Sender<()>),
+}
+
+#[derive(Default)]
+struct Counts {
+    records: AtomicU64,
+    /// Every record lost since the daemon started.
+    missed: AtomicU64,
+    /// Losses not yet written down.
+    unsaved: AtomicU64,
+    losing: AtomicBool,
+}
+
+impl Counts {
+    fn lost(&self, n: u64) {
+        self.missed.fetch_add(n, Ordering::Relaxed);
+        self.unsaved.fetch_add(n, Ordering::Relaxed);
+        self.losing.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The lineage side of the recorder. Nothing here blocks the caller.
+pub struct Feed {
+    queue: SyncSender<Message>,
+    counts: Arc<Counts>,
+}
+
+struct Writer {
+    home: McliHome,
+    counts: Arc<Counts>,
+    store: Option<ProvStore>,
+}
+
+impl Writer {
+    /// Opens on first use and again after a failure.
+    fn store(&mut self) -> Option<&mut ProvStore> {
+        if self.store.is_none() {
+            self.store = ProvStore::open(&store_path(&self.home))
+                .map_err(|e| tracing::warn!(error = %e, "cannot open the lineage store"))
+                .ok();
+        }
+        self.store.as_mut()
+    }
+
+    /// A refused or unwritable record is counted, never passed on.
+    fn insert(&mut self, graph: &[Value], paths: LocalFacts) {
+        let at = SystemTime::now();
+        let done = match self.store() {
+            None => false,
+            Some(store) => {
+                let mut local = Local {
+                    paths: paths.paths,
+                    commit: None,
+                    recorded_at: at,
+                };
+                // Paths the store would refuse must not cost the record.
+                local.paths.retain(|(_, p)| p.len() <= 4096);
+                let mut result = store.insert(graph, &local);
+                local.paths.clear();
+                for commit in paths.commits {
+                    local.commit = Some(commit);
+                    result = result.and_then(|()| store.insert(&[], &local));
+                }
+                result
+                    .map_err(|e| tracing::warn!(error = %e, "a lineage record was not stored"))
+                    .is_ok()
+            }
+        };
+        if done {
+            self.counts.records.fetch_add(1, Ordering::Relaxed);
+            self.counts.losing.store(false, Ordering::Relaxed);
+        } else {
+            // A broken connection is replaced next time.
+            self.store = None;
+            self.counts.lost(1);
+        }
+    }
+
+    /// Tell the store of its losses, or note them beside it.
+    fn save_losses(&mut self) {
+        let n = self.counts.unsaved.swap(0, Ordering::Relaxed);
+        if n == 0 {
+            return;
+        }
+        let told = self.store().is_some_and(|s| s.note_gap(n).is_ok());
+        if !told {
+            note_missed(&self.home, n);
+        }
+    }
+
+    fn run(mut self, queue: Receiver<Message>) {
+        loop {
+            match queue.recv_timeout(TICK) {
+                Ok(Message::Record(envelope, local)) => {
+                    self.insert(&envelope.provenance.graph, local);
+                }
+                Ok(Message::Graph(graph)) => self.insert(&graph, LocalFacts::default()),
+                Ok(Message::Flush(done)) => {
+                    self.save_losses();
+                    let _ = done.send(());
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+            self.save_losses();
+        }
+        self.save_losses();
+    }
+}
+
+impl Feed {
+    /// Never fails: trouble shows in [`Tap::health`].
+    pub fn start(home: &McliHome) -> Arc<Self> {
+        let (queue, messages) = mpsc::sync_channel(QUEUE);
+        let counts = Arc::new(Counts::default());
+        let writer = Writer {
+            home: home.clone(),
+            counts: counts.clone(),
+            store: None,
+        };
+        let spawned = thread::Builder::new()
+            .name("mcli-lineage".into())
+            .spawn(move || writer.run(messages));
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "no lineage writer");
+        }
+        Arc::new(Self { queue, counts })
+    }
+
+    fn send(&self, message: Message) {
+        if self.queue.try_send(message).is_err() {
+            self.counts.lost(1);
+        }
+    }
+
+    /// Record a graph that is not an event: what a loaded pack ships.
+    pub fn graph(&self, graph: Vec<Value>) {
+        self.send(Message::Graph(graph));
+    }
+
+    /// Wait, briefly, for what has been queued.
+    pub fn drain(&self) {
+        let (done, wait) = mpsc::channel();
+        if self.queue.try_send(Message::Flush(done)).is_ok() {
+            let _ = wait.recv_timeout(DRAIN_WAIT);
+        }
+    }
+}
+
+impl Tap for Feed {
+    fn record(&self, envelope: &TelemetryEnvelope, local: LocalFacts) {
+        self.send(Message::Record(Box::new(envelope.clone()), local));
+    }
+
+    fn lost(&self, n: u64) {
+        self.counts.lost(n);
+    }
+
+    fn losing(&self) -> bool {
+        self.counts.losing.load(Ordering::Relaxed)
+    }
+
+    fn health(&self) -> HealthReport {
+        let losing = self.losing();
+        let counters: BTreeMap<String, u64> = [
+            ("records_total", &self.counts.records),
+            ("missed_total", &self.counts.missed),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value.load(Ordering::Relaxed)))
+        .collect();
+        HealthReport {
+            component_id: "lineage".into(),
+            interface_id: Some("IF-05".into()),
+            status: if losing {
+                HealthStatus::Degraded
+            } else {
+                HealthStatus::Healthy
+            },
+            reason: losing.then(|| "records are not being stored".into()),
+            since: "1970-01-01T00:00:00Z".into(),
+            counters,
+            detail: Default::default(),
+        }
+    }
+}
+
+/// A file a commit added or changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommitFile {
+    pub path: String,
+    pub blob: String,
+    /// The blob it replaced.
+    pub from: Option<String>,
+}
+
+/// What the `post-commit` shim reports. It stays on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommitRecord {
+    pub workspace_root: String,
+    pub commit: String,
+    pub files: Vec<CommitFile>,
+}
+
+fn is_hex(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_object_id(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && is_hex(s)
+}
+
+impl CommitRecord {
+    pub(crate) fn parse(body: &[u8]) -> Option<Self> {
+        let record: Self = serde_json::from_slice(body).ok()?;
+        let file = |f: &CommitFile| {
+            !f.path.is_empty()
+                && f.path.len() <= 4096
+                && is_object_id(&f.blob)
+                && f.from.as_deref().is_none_or(is_object_id)
+        };
+        (record.workspace_root.starts_with('/')
+            && is_object_id(&record.commit)
+            && record.files.len() <= MAX_COMMIT_FILES
+            && record.files.iter().all(file))
+        .then_some(record)
+    }
+}
+
+/// An answer: the graph, and the local paths of its files.
+pub struct Report {
+    pub graph: LineageGraph,
+    /// Entity to the paths it had. Never part of an export.
+    pub paths: BTreeMap<String, Vec<String>>,
+}
+
+impl Report {
+    /// The shareable answer: ids and keyed hashes only, in the shape of the
+    /// IF-05 envelope's `provenance`.
+    pub fn export(&self) -> Value {
+        json!({
+            "api_version": "v1",
+            "found": self.graph.found,
+            "provenance": self.graph.to_jsonld(),
+            "gaps": self.graph.gaps,
+            "note": NOTE,
+        })
+    }
+}
+
+fn failed(e: impl std::fmt::Display) -> McliError {
+    McliError::new(ErrorCode::Io, e.to_string())
+}
+
+/// The store, unless nothing was ever recorded.
+pub fn open_existing(home: &McliHome) -> Result<Option<ProvStore>, McliError> {
+    let path = store_path(home);
+    match path.symlink_metadata() {
+        Ok(_) => ProvStore::open(&path).map(Some).map_err(failed),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(failed(format!("{}: {e}", path.display()))),
+    }
+}
+
+/// Trace `r` in the store of `home`.
+pub fn query(home: &McliHome, r: &Ref) -> Result<Report, McliError> {
+    let mut report = Report {
+        graph: LineageGraph {
+            found: false,
+            nodes: Vec::new(),
+            gaps: Vec::new(),
+        },
+        paths: BTreeMap::new(),
+    };
+    if let Some(store) = open_existing(home)? {
+        report.graph = trace(&store, r).map_err(failed)?;
+        for node in &report.graph.nodes {
+            let paths = store.paths_of(&node.id).map_err(failed)?;
+            if !paths.is_empty() {
+                report.paths.insert(node.id.clone(), paths);
+            }
+        }
+    }
+    let lost = missed(home);
+    if lost > 0 {
+        let gap = format!("{lost} records never reached the lineage store");
+        report.graph.gaps.push(gap);
+    }
+    Ok(report)
+}
+
+/// The entity of the blob `id`, if this machine has a key to name it with.
+pub fn entity(home: &McliHome, id: &str) -> Result<Option<String>, McliError> {
+    Ok(mcli_telemetry::local_keys(home)?.map(|keys| keys.file_iri(id)))
+}
+
+/// `GET /v1/lineage/{ref}`: an entity id, a commit id or a git blob id. Paths
+/// are not taken: they would travel in URLs. `None` if it is none of those.
+pub(crate) fn lookup(home: &McliHome, reference: &str) -> Result<Option<Report>, McliError> {
+    if reference.starts_with("urn:") {
+        return query(home, &Ref::Entity(reference.into())).map(Some);
+    }
+    if reference.len() < 4 || reference.len() > 64 || !is_hex(reference) {
+        return Ok(None);
+    }
+    let report = query(home, &Ref::Commit(reference.into()))?;
+    if report.graph.found || !is_object_id(reference) {
+        return Ok(Some(report));
+    }
+    match entity(home, reference)? {
+        Some(iri) => query(home, &Ref::Entity(iri)).map(Some),
+        None => Ok(Some(report)),
+    }
+}

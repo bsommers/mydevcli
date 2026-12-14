@@ -11,7 +11,8 @@ use tokio::signal::unix::{signal, SignalKind};
 
 use crate::auth::SystemPeer;
 use crate::lifecycle::Instance;
-use crate::server::{serve_observed, ServerConfig, MAX_BODY};
+use crate::lineage::Feed;
+use crate::server::{serve_daemon, ServerConfig, MAX_BODY};
 
 /// How soon a `mcli sync` takes effect.
 const RELOAD_EVERY: Duration = Duration::from_secs(5);
@@ -48,12 +49,14 @@ fn log_panics() {
 }
 
 /// Picks up what `mcli sync` activated, and lets packs go stale or expire.
-fn reload(host: Arc<EvaluatorHost>, home: McliHome, mut clean: bool) {
+fn reload(host: Arc<EvaluatorHost>, home: McliHome, feed: Arc<Feed>, mut clean: bool) {
     let spawned = std::thread::Builder::new()
         .name("mcli-reload".into())
         .spawn(move || loop {
             std::thread::sleep(RELOAD_EVERY);
-            crate::rules::refresh(&host, &home, SystemTime::now(), &mut clean);
+            for graph in crate::rules::refresh(&host, &home, SystemTime::now(), &mut clean) {
+                feed.graph(graph);
+            }
         });
     if let Err(e) = spawned {
         tracing::warn!(error = %e, "rules will not reload until the daemon restarts");
@@ -77,7 +80,14 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         let mut interrupt = signal(SignalKind::interrupt()).map_err(io)?;
         let listener = instance.listen()?;
         // Both run on their own threads and cannot stop the daemon from serving.
-        let recorder = Arc::new(Recorder::start(home, Options::default()));
+        let feed = Feed::start(home);
+        let recorder = Arc::new(Recorder::start(
+            home,
+            Options {
+                tap: Some(feed.clone()),
+                ..Options::default()
+            },
+        ));
         let _shipping = Shipper::spawn(home);
         let host = Arc::new(EvaluatorHost::new(
             mcli_engine::evaluators(),
@@ -86,8 +96,10 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         ));
         // Loaded and compiled before serving, so no hook sees an empty rule set.
         let mut clean = false;
-        crate::rules::refresh(&host, home, SystemTime::now(), &mut clean);
-        reload(Arc::clone(&host), home.clone(), clean);
+        for graph in crate::rules::refresh(&host, home, SystemTime::now(), &mut clean) {
+            feed.graph(graph);
+        }
+        reload(Arc::clone(&host), home.clone(), Arc::clone(&feed), clean);
         let config = ServerConfig {
             peers: Arc::new(SystemPeer),
             uid: rustix::process::geteuid().as_raw(),
@@ -96,14 +108,22 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         };
         let deadline = HostLimits::default().deadline;
         let sink = Some(recorder.clone() as Arc<dyn mcli_telemetry::EventSink>);
-        let served = serve_observed(listener, config, deadline, sink, async move {
-            tokio::select! {
-                _ = term.recv() => {}
-                _ = interrupt.recv() => {}
-            }
-        })
+        let served = serve_daemon(
+            listener,
+            config,
+            deadline,
+            sink,
+            Some(home.clone()),
+            async move {
+                tokio::select! {
+                    _ = term.recv() => {}
+                    _ = interrupt.recv() => {}
+                }
+            },
+        )
         .await;
         recorder.drain();
+        feed.drain();
         served
     })?;
     Ok(true)

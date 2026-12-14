@@ -9,6 +9,8 @@ use mcli_contracts::{ErrorBody, HookEvalRequest, HookEvalResponse};
 use mcli_core::{ErrorCode, McliError, McliHome};
 use serde_json::Value;
 
+use crate::lineage::CommitRecord;
+
 const TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_REPLY: u64 = 1024 * 1024;
 /// A patch can be as large as the file it is for.
@@ -42,20 +44,38 @@ pub enum Failure {
 
 /// `POST /v1/hooks/evaluate`. Blocking, with no async runtime.
 pub fn evaluate(home: &McliHome, request: &HookEvalRequest) -> Result<HookEvalResponse, Failure> {
-    let down = |e: std::io::Error| Failure::Unreachable(e.to_string());
     let body = serde_json::to_vec(request).map_err(|e| Failure::Refused(e.to_string()))?;
+    let answer = post(home, "/v1/hooks/evaluate", &body)?;
+    serde_json::from_str(&answer).map_err(|_| Failure::Refused("unreadable verdict".into()))
+}
+
+/// `POST /v1/commits`. Returns what the daemon could not record.
+pub fn record_commit(home: &McliHome, record: &CommitRecord) -> Result<Vec<String>, Failure> {
+    let body = serde_json::to_vec(record).map_err(|e| Failure::Refused(e.to_string()))?;
+    let answer = post(home, "/v1/commits", &body)?;
+    let answer: Value =
+        serde_json::from_str(&answer).map_err(|_| Failure::Refused("unreadable answer".into()))?;
+    let degraded = answer["degraded"].as_array().into_iter().flatten();
+    Ok(degraded
+        .filter_map(|d| d.as_str().map(str::to_owned))
+        .collect())
+}
+
+/// The body of a 200 answer.
+fn post(home: &McliHome, path: &str, body: &[u8]) -> Result<String, Failure> {
+    let down = |e: std::io::Error| Failure::Unreachable(e.to_string());
     let mut socket = connect(home).map_err(down)?;
     socket.set_read_timeout(Some(TIMEOUT)).map_err(down)?;
     socket.set_write_timeout(Some(TIMEOUT)).map_err(down)?;
     let head = format!(
-        "POST /v1/hooks/evaluate HTTP/1.1\r\nHost: mcli\r\nContent-Type: application/json\r\n\
+        "POST {path} HTTP/1.1\r\nHost: mcli\r\nContent-Type: application/json\r\n\
          Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     // A refusal can arrive before the whole body is taken, so read regardless.
     let sent = socket
         .write_all(head.as_bytes())
-        .and_then(|()| socket.write_all(&body));
+        .and_then(|()| socket.write_all(body));
     let mut reply = Vec::new();
     let read = socket.take(MAX_VERDICT).read_to_end(&mut reply);
     let reply = String::from_utf8_lossy(&reply);
@@ -66,9 +86,7 @@ pub fn evaluate(home: &McliHome, request: &HookEvalRequest) -> Result<HookEvalRe
         ));
     };
     match head.split_whitespace().nth(1) {
-        Some("200") => {
-            serde_json::from_str(body).map_err(|_| Failure::Refused("unreadable verdict".into()))
-        }
+        Some("200") => Ok(body.to_owned()),
         status => {
             let message = serde_json::from_str::<ErrorBody>(body)
                 .map(|b| b.error.message)

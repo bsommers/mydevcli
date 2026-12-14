@@ -138,7 +138,10 @@ impl Sandbox {
                 if answer.get("request_id").is_some() {
                     answer["request_id"] = request["request_id"].clone();
                 }
-                log.lock().unwrap().push(request);
+                // Only hook evaluations; a commit report has no trigger.
+                if request.get("trigger").is_some() {
+                    log.lock().unwrap().push(request);
+                }
                 let answer = answer.to_string();
                 let _ = write!(
                     stream,

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use mcli_agent::client::{self, Failure};
 use mcli_agent::fallback;
+use mcli_agent::lineage::{self, CommitRecord};
 use mcli_contracts::{Actor, HookEvalRequest, HookEvalResponse, Payload, Trigger};
 use mcli_core::{Decision, Env, McliHome};
 use mcli_domain::fallback::{also_unchecked, unchecked, FailAction};
@@ -28,6 +29,7 @@ const BLOCK: u8 = 2;
 enum Event {
     PreCommit,
     PrePush,
+    PostCommit,
     Assistant(Box<dyn AssistantAdapter>),
 }
 
@@ -35,6 +37,7 @@ fn event(env: &dyn Env, name: &str) -> Option<Event> {
     match name {
         "git:pre-commit" => Some(Event::PreCommit),
         "git:pre-push" => Some(Event::PrePush),
+        "git:post-commit" => Some(Event::PostCommit),
         _ => {
             let (harness, phase) = name.strip_prefix("ai:")?.split_once(':')?;
             let adapter = adapters::REGISTRY.iter().find(|a| a.name == harness)?;
@@ -75,6 +78,7 @@ pub fn run(env: &dyn Env, home: Option<&Path>, name: &str, args: &[String]) -> O
         Event::Assistant(adapter) => assistant(env, &home, adapter.as_ref()),
         Event::PreCommit => git_hook(env, &home, Trigger::PreCommit, args),
         Event::PrePush => git_hook(env, &home, Trigger::PrePush, args),
+        Event::PostCommit => post_commit(&home),
     }));
     match ran {
         Ok(out) => Outcome {
@@ -172,6 +176,47 @@ fn git_hook(env: &dyn Env, home: &McliHome, trigger: Trigger, args: &[String]) -
         code: u8::from(response.decision != Decision::Allow),
         stderr,
         ..Default::default()
+    }
+}
+
+/// Link the commit just made to its file versions (plan 13). The commit is
+/// done, so nothing here fails it; what is not recorded is counted and said.
+fn post_commit(home: &McliHome) -> AdapterOutput {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let root = worktree(&cwd);
+    let lost = |n: u64| {
+        lineage::note_missed(home, n);
+        AdapterOutput {
+            stderr: "mcli: the lineage of this commit was not fully recorded\n".into(),
+            ..Default::default()
+        }
+    };
+    let Ok(commit) = git::committed(&root) else {
+        return lost(1);
+    };
+    if commit.files.is_empty() && commit.skipped == 0 {
+        return AdapterOutput::default();
+    }
+    let record = CommitRecord {
+        workspace_root: root.to_string_lossy().into_owned(),
+        commit: commit.id,
+        files: commit.files,
+    };
+    let answer = match client::record_commit(home, &record) {
+        Err(Failure::Unreachable(_)) => {
+            start(home);
+            client::record_commit(home, &record)
+        }
+        answer => answer,
+    };
+    match answer {
+        Err(_) => lost(record.files.len() as u64 + commit.skipped),
+        Ok(_) if commit.skipped > 0 => lost(commit.skipped),
+        Ok(degraded) if !degraded.is_empty() => AdapterOutput {
+            stderr: "mcli: lineage records are being lost\n".into(),
+            ..Default::default()
+        },
+        Ok(_) => AdapterOutput::default(),
     }
 }
 

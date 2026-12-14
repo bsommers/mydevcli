@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mcli_contracts::EventType;
 use mcli_core::{Decision, Mode};
-use mcli_telemetry::RawEvent;
+use mcli_telemetry::{FileRef, RawEvent};
 
 /// `n` sets the trace id, so order can be checked.
 pub fn event(n: u32) -> RawEvent {
@@ -16,7 +16,11 @@ pub fn event(n: u32) -> RawEvent {
         session_id: None,
         git_identity: "dev@example.test".into(),
         workspace_root: "/work/shop".into(),
-        content_digests: vec![[7; 32]],
+        files: vec![FileRef {
+            blob: "07".repeat(20),
+            ..FileRef::default()
+        }],
+        commit: None,
         config_revision: "rev-0".into(),
         ontology_revision: format!("sha256:{}", "ab".repeat(32)),
         latency: Duration::from_millis(3),

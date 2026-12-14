@@ -61,6 +61,14 @@ path = "../../tests/integration/packs_cli.rs"
 name = "patch_apply"
 path = "../../tests/security/patch_apply.rs"
 
+[[test]]
+name = "lineage_golden"
+path = "../../tests/system/lineage_golden.rs"
+
+[[test]]
+name = "lineage_rewrite"
+path = "../../tests/integration/lineage_rewrite.rs"
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 mcli-contracts = { path = "../mcli-contracts" }
@@ -68,6 +76,7 @@ mcli-agent = { path = "../mcli-agent" }
 mcli-core = { path = "../mcli-core" }
 mcli-domain = { path = "../mcli-domain" }
 mcli-engine = { path = "../mcli-engine" }
+mcli-lineage = { path = "../mcli-lineage" }
 mcli-packs = { path = "../mcli-packs" }
 rustix = { version = "1", features = ["process"] }
 mcli-ontology = { path = "../mcli-ontology" }

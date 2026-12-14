@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::{Body, HttpBody};
-use axum::extract::{Request, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -23,7 +23,7 @@ use hyper::server::conn::http1;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use mcli_contracts::{ErrorBody, ErrorDetail, HealthReport, HealthStatus, HookEvalRequest, Kind};
-use mcli_core::{ErrorCode, McliError};
+use mcli_core::{ErrorCode, McliError, McliHome};
 use mcli_domain::host::{EvaluatorHost, HostLimits};
 use mcli_telemetry::EventSink;
 use tokio::net::{UnixListener, UnixStream};
@@ -32,7 +32,7 @@ use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::timeout;
 
 use crate::auth::{self, PeerCredentials};
-use crate::{paths, record};
+use crate::{lineage, paths, record};
 
 pub const MAX_BODY: usize = mcli_contracts::MAX_DOCUMENT_BYTES;
 
@@ -93,6 +93,7 @@ struct Counters {
 struct App {
     host: Arc<EvaluatorHost>,
     sink: Option<Arc<dyn EventSink>>,
+    home: Option<McliHome>,
     max_body: usize,
     /// One permit per KiB of request body.
     budget: Arc<Semaphore>,
@@ -215,6 +216,18 @@ pub async fn serve_observed(
     sink: Option<Arc<dyn EventSink>>,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<(), McliError> {
+    serve_daemon(listener, config, deadline, sink, None, shutdown).await
+}
+
+/// As `serve_observed`, answering lineage questions from the store in `home`.
+pub async fn serve_daemon(
+    listener: UnixListener,
+    config: ServerConfig,
+    deadline: Duration,
+    sink: Option<Arc<dyn EventSink>>,
+    home: Option<McliHome>,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> Result<(), McliError> {
     // Compile the schema now, not inside the first hook's latency budget.
     tokio::task::spawn_blocking(|| drop(mcli_contracts::parse(Kind::HookRequest, b"{}")))
         .await
@@ -224,6 +237,7 @@ pub async fn serve_observed(
     let app = Arc::new(App {
         host: config.host,
         sink,
+        home,
         max_body: config.max_body,
         budget: Arc::new(Semaphore::new(
             kib(BODY_BUDGET.max(config.max_body)) as usize
@@ -358,6 +372,8 @@ fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/v1/hooks/evaluate", post(evaluate))
         .route("/v1/system/plumbing", get(plumbing))
+        .route("/v1/commits", post(commit))
+        .route("/v1/lineage/{*reference}", get(lineage_of))
         .fallback(|| async { error(StatusCode::NOT_FOUND, "not_found", "no such endpoint") })
         .method_not_allowed_fallback(|| async {
             error(
@@ -525,6 +541,82 @@ async fn receive(
     Ok((bytes, charge))
 }
 
+/// A commit reported by the `post-commit` shim. It is only queued here.
+async fn commit(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    request: Request<Body>,
+) -> Response {
+    let received = receive(&app, request.into_body(), &activity);
+    let (body, _charge) = match timeout(BODY_TIMEOUT, received).await {
+        Ok(Ok(received)) => received,
+        Ok(Err(refusal)) => return refusal,
+        Err(_) => {
+            return closing(error(
+                StatusCode::REQUEST_TIMEOUT,
+                "timeout",
+                "the request body took too long",
+            ))
+        }
+    };
+    let _busy = activity.busy();
+    let Some(record) = lineage::CommitRecord::parse(&body) else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "not a commit record",
+        );
+    };
+    let Some(sink) = &app.sink else {
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+            "nothing is being recorded",
+        );
+    };
+    for event in record::committed(&record, &app.host.snapshot()) {
+        sink.emit(event);
+    }
+    let degraded: &[&str] = if sink.lineage_losing() {
+        &["lineage"]
+    } else {
+        &[]
+    };
+    Json(serde_json::json!({ "degraded": degraded })).into_response()
+}
+
+async fn lineage_of(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    Path(reference): Path<String>,
+) -> Response {
+    let Some(home) = app.home.clone() else {
+        return error(StatusCode::NOT_FOUND, "not_found", "no such endpoint");
+    };
+    let _busy = activity.busy();
+    let turn = timeout(PLUMBING_WAIT, app.plumbing.clone().acquire_owned()).await;
+    let Ok(Ok(turn)) = turn else {
+        return overloaded(&app, "too many queries are running");
+    };
+    let answered = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        lineage::lookup(&home, &reference)
+    });
+    match answered.await {
+        Ok(Ok(Some(report))) => Json(report.export()).into_response(),
+        Ok(Ok(None)) => error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "the reference is not an entity id, commit id or blob id",
+        ),
+        Ok(Err(e)) => {
+            tracing::warn!(error = %e, "lineage query failed");
+            internal()
+        }
+        Err(_) => internal(),
+    }
+}
+
 async fn evaluate(
     State(app): State<Arc<App>>,
     Extension(activity): Extension<Arc<Activity>>,
@@ -603,11 +695,16 @@ fn decide(
             started.elapsed(),
         ));
         // A lost record is never silent (G6).
-        if sink.losing() {
-            response.degraded.push("telemetry".into());
-            response.degraded.sort();
-            response.degraded.dedup();
+        for (losing, name) in [
+            (sink.losing(), "telemetry"),
+            (sink.lineage_losing(), "lineage"),
+        ] {
+            if losing {
+                response.degraded.push(name.into());
+            }
         }
+        response.degraded.sort();
+        response.degraded.dedup();
     }
     Json(response).into_response()
 }
@@ -626,7 +723,7 @@ async fn plumbing(
         // Held by the worker, so a caller that gives up does not free it early.
         let _turn = turn;
         let mut components = host.health();
-        components.extend(sink.map(|s| s.health()));
+        components.extend(sink.iter().flat_map(|s| s.reports()));
         components
     });
     let Ok(mut components) = computed.await else {

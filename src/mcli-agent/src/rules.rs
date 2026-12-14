@@ -10,7 +10,8 @@ use mcli_core::{McliHome, Mode};
 use mcli_domain::host::EvaluatorHost;
 use mcli_domain::policy::{PolicySnapshot, RulePolicy};
 use mcli_engine::guard;
-use mcli_packs::{LoadError, LoadOptions, SourcesConfig, Store, TrustRoot};
+use mcli_packs::{Active, LoadError, LoadOptions, SourcesConfig, Store, TrustRoot};
+use serde_json::{json, Value};
 
 /// Trust roots and pack sources, in the mcli home and never in a repository.
 pub const SOURCES_FILE: &str = "mcli-sources.yaml";
@@ -26,6 +27,8 @@ pub struct Loaded {
     pub snapshot: PolicySnapshot,
     /// Why some installed rules are missing; empty when none are.
     pub problems: Vec<String>,
+    /// PROV-O of each loaded pack, and of the revision made from them.
+    pub provenance: Vec<Vec<Value>>,
 }
 
 pub fn load(home: &McliHome, now: SystemTime) -> Loaded {
@@ -46,8 +49,20 @@ pub fn load(home: &McliHome, now: SystemTime) -> Loaded {
         now,
         max_age: Some(MAX_AGE),
     };
+    let mut provenance = Vec::new();
+    let mut digests = Vec::new();
+    let mut taken = |active: &Active| {
+        for pack in active.packs() {
+            let manifest = pack.manifest();
+            digests.push(json!({ "@id": format!(
+                "urn:mcli:pack:{}@{}#{}", manifest.name, manifest.version, pack.digest()
+            ) }));
+            provenance.push(pack.provenance());
+        }
+        active.snapshot()
+    };
     let mut snapshot = match Store::new(home.root()).load(&trust, &options) {
-        Ok(Some(active)) => active.snapshot(),
+        Ok(Some(active)) => taken(&active),
         Ok(None) => PolicySnapshot::default(),
         Err(LoadError::State(why)) => {
             problems.push(why);
@@ -59,7 +74,7 @@ pub fn load(home: &McliHome, now: SystemTime) -> Loaded {
                     .iter()
                     .map(|f| format!("pack {}: {}", f.name, f.message)),
             );
-            partial.snapshot()
+            taken(&partial)
         }
     };
     for (id, rule) in guard::builtin_rules() {
@@ -69,7 +84,19 @@ pub fn load(home: &McliHome, now: SystemTime) -> Loaded {
     for bad in mcli_engine::validate(&snapshot) {
         tracing::warn!(rule = %bad.rule_id, "rule does not compile");
     }
-    Loaded { snapshot, problems }
+    // Ties the revision an evaluation names to the packs it was made from.
+    if !digests.is_empty() {
+        provenance.push(vec![json!({
+            "@id": format!("urn:mcli:config:{}", snapshot.revision),
+            "@type": "prov:Entity",
+            "prov:wasDerivedFrom": digests,
+        })]);
+    }
+    Loaded {
+        snapshot,
+        problems,
+        provenance,
+    }
 }
 
 /// Stands in for the missing rules, so that their absence is never silent (G6).
@@ -88,25 +115,34 @@ fn mark_incomplete(snapshot: &mut PolicySnapshot) {
 
 /// Puts the installed rules in force. A load with problems replaces nothing that
 /// was loaded cleanly before; with no such snapshot it is used, and marked.
-pub fn refresh(host: &EvaluatorHost, home: &McliHome, now: SystemTime, clean: &mut bool) {
+/// Returns the provenance of the rules when they change.
+pub fn refresh(
+    host: &EvaluatorHost,
+    home: &McliHome,
+    now: SystemTime,
+    clean: &mut bool,
+) -> Vec<Vec<Value>> {
     let Loaded {
         mut snapshot,
         problems,
+        provenance,
     } = load(home, now);
     if !problems.is_empty() {
         for why in &problems {
             tracing::warn!(%why, "installed rules could not be loaded");
         }
         if *clean {
-            return;
+            return Vec::new();
         }
         mark_incomplete(&mut snapshot);
     } else {
         *clean = true;
     }
-    if *host.snapshot() != snapshot {
-        host.replace_snapshot(Arc::new(snapshot));
+    if *host.snapshot() == snapshot {
+        return Vec::new();
     }
+    host.replace_snapshot(Arc::new(snapshot));
+    provenance
 }
 
 #[cfg(test)]

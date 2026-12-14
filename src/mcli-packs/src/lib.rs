@@ -9,12 +9,13 @@ mod bundle;
 mod compose;
 mod config;
 mod files;
+mod prov;
 mod sign;
 mod source;
 mod store;
 mod workspace;
 
-pub use bundle::{build, bundle_file_name, BuildError, Bundle, MAX_BUNDLE_BYTES};
+pub use bundle::{build, build_at, bundle_file_name, BuildError, Bundle, MAX_BUNDLE_BYTES};
 pub use compose::{compose, Conflict, ConflictKind};
 pub use config::{ConfigError, SourceSpec, SourcesConfig, TrustEntry, TrustRoot};
 pub use mcli_contracts::Pin;

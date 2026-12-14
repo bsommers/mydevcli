@@ -982,6 +982,7 @@ dependencies = [
  "mcli-core",
  "mcli-domain",
  "mcli-engine",
+ "mcli-lineage",
  "mcli-packs",
  "mcli-telemetry",
  "rustix",
@@ -1002,6 +1003,7 @@ dependencies = [
  "mcli-core",
  "mcli-domain",
  "mcli-engine",
+ "mcli-lineage",
  "mcli-ontology",
  "mcli-packs",
  "mcli-telemetry",
@@ -1087,6 +1089,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcli-lineage"
+version = "0.1.0"
+dependencies = [
+ "mcli-contracts",
+ "mcli-core",
+ "rusqlite",
+ "rustix",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "mcli-mocks"
 version = "0.1.0"
 dependencies = [
@@ -1146,6 +1160,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha1",
  "tempfile",
  "tracing",
  "ureq",
@@ -1765,6 +1780,17 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]

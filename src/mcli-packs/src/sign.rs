@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::bundle::{self, hex, unhex, Bundle, Signature};
 use crate::config::TrustRoot;
+use crate::prov;
 
 const ALGORITHM: &str = "ed25519";
 /// Separates pack signatures from anything else the same key signs.
@@ -254,6 +255,7 @@ impl Verifier for Ed25519Verifier {
 pub struct VerifiedPack {
     manifest: Pack,
     files: BTreeMap<String, Vec<u8>>,
+    provenance: Vec<serde_json::Value>,
     digest: String,
     signer: Signer,
     expired: bool,
@@ -286,9 +288,12 @@ impl VerifiedPack {
                 statement.name, statement.version, manifest.name, manifest.version
             )));
         }
+        let provenance = prov::read(&manifest, &files)
+            .map_err(|why| VerifyError::Archive(format!("{}: {why}", prov::PROV)))?;
         Ok(Self {
             manifest,
             files,
+            provenance,
             digest: statement.digest,
             signer,
             expired: statement.expires.is_some_and(|at| unix(now) >= at),
@@ -301,6 +306,13 @@ impl VerifiedPack {
     /// The pack's files by relative path.
     pub fn files(&self) -> &BTreeMap<String, Vec<u8>> {
         &self.files
+    }
+    /// The pack's PROV-O nodes: the verified build graph, if it shipped one,
+    /// and the node tying the signed digest to the pack.
+    pub fn provenance(&self) -> Vec<serde_json::Value> {
+        let mut nodes = self.provenance.clone();
+        nodes.push(prov::digest_node(&self.manifest, &self.digest));
+        nodes
     }
     pub fn digest(&self) -> &str {
         &self.digest

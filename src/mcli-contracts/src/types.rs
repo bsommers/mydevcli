@@ -279,6 +279,9 @@ pub struct Rule {
     pub triggers: Vec<Trigger>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remediation_pattern: Option<String>,
+    /// The section of an outside source the rule comes from: `https://…#…`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub concepts: Vec<String>,
 }

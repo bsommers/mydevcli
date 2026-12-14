@@ -3,6 +3,7 @@
 //! member of a known set or a string of a checked shape.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mcli_contracts::{
@@ -13,6 +14,7 @@ use mcli_core::{Decision, Env, Mode};
 use serde_json::{json, Value};
 
 use crate::keys::{random_hex, Keys};
+use crate::LocalFacts;
 
 /// An action as the agent saw it. Holds raw identity and paths, so it is never
 /// stored or sent; only [`scrub`] reads it.
@@ -27,8 +29,10 @@ pub struct RawEvent {
     /// Empty: the recorder looks it up.
     pub git_identity: String,
     pub workspace_root: String,
-    /// SHA-256 of each file version used.
-    pub content_digests: Vec<[u8; 32]>,
+    /// The file versions the action touched.
+    pub files: Vec<FileRef>,
+    /// The commit that holds `files`. Local only.
+    pub commit: Option<String>,
     pub config_revision: String,
     pub ontology_revision: String,
     pub latency: Duration,
@@ -40,6 +44,48 @@ pub struct RawEvent {
     pub concepts: Vec<String>,
     pub domain_tags: Vec<String>,
     pub lock_digest: Option<String>,
+}
+
+/// One version of a file, as the agent saw it.
+#[derive(Debug, Clone, Default)]
+pub struct FileRef {
+    /// Git blob id.
+    pub blob: String,
+    /// Relative to the workspace. Local only.
+    pub path: Option<String>,
+    /// The blob it replaced, when git says so.
+    pub from: Option<String>,
+    /// The action wrote it, rather than only reading it.
+    pub written: bool,
+}
+
+/// Blob ids of the empty file, in either object format: every empty file is
+/// this one, so it identifies nothing.
+const EMPTY_BLOBS: [&str; 2] = [
+    "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813",
+];
+
+fn is_blob(s: &str) -> bool {
+    (is_hex(s, 40) || is_hex(s, 64)) && !EMPTY_BLOBS.contains(&s) && s.bytes().any(|b| b != b'0')
+}
+
+/// What the lineage store keeps beside the envelope. None of it is sent.
+pub(crate) fn local_facts(raw: &RawEvent, keys: &Keys) -> LocalFacts {
+    let mut local = LocalFacts::default();
+    for file in raw.files.iter().filter(|f| is_blob(&f.blob)) {
+        let entity = keys.file_iri(&file.blob);
+        if let Some(path) = &file.path {
+            let path = Path::new(&raw.workspace_root).join(path);
+            local
+                .paths
+                .push((entity.clone(), path.to_string_lossy().into_owned()));
+        }
+        if let Some(commit) = &raw.commit {
+            local.commits.push((entity, commit.clone()));
+        }
+    }
+    local
 }
 
 /// Surfaces that may be named; anything else is `other`.
@@ -134,7 +180,8 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
         session_id,
         git_identity,
         workspace_root,
-        content_digests,
+        files,
+        commit: _,
         config_revision,
         ontology_revision,
         latency,
@@ -184,24 +231,41 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
     };
     let daemon = format!("urn:mcli:agent:mcli-agent@{version}");
     let mut used: Vec<String> = Vec::new();
-    if is_name(&config_revision.to_ascii_lowercase()) {
+    if is_name(&config_revision.to_ascii_lowercase()) || is_digest(&config_revision) {
         used.push(format!("urn:mcli:config:{config_revision}"));
     }
     if let Some(revision) = &ontology_revision {
         used.push(format!("urn:mcli:ontology:{revision}"));
     }
     used.extend(rule_ids.iter().map(|r| format!("urn:mcli:rule:{r}")));
-    used.extend(
-        content_digests
-            .iter()
-            .take(MAX_LIST)
-            .map(|d| format!("urn:mcli:file:{}", keys.hash("file", d))),
-    );
     let activity = format!("urn:mcli:activity:{event_id}");
+    let mut versions = Vec::new();
+    for file in files.iter().filter(|f| is_blob(&f.blob)).take(MAX_LIST) {
+        let mut node = entity(&keys.file_iri(&file.blob));
+        let from = file.from.as_ref();
+        if let Some(from) = from.filter(|from| is_blob(from) && **from != file.blob) {
+            let from = keys.file_iri(from);
+            node["prov:wasDerivedFrom"] = id(from.clone());
+            versions.push(entity(&from));
+            used.push(from);
+        }
+        if file.written {
+            node["prov:wasGeneratedBy"] = id(activity.clone());
+        } else {
+            used.push(keys.file_iri(&file.blob));
+        }
+        versions.push(node);
+    }
     let ended = rfc3339(time);
     let started = rfc3339(time.checked_sub(latency).unwrap_or(time));
-    let mut graph: Vec<Value> = used.iter().map(|iri| entity(iri)).collect();
-    graph.push(json!({
+    // A version that was only used is declared by its own node.
+    let mut graph: Vec<Value> = used
+        .iter()
+        .filter(|iri| !iri.starts_with("urn:mcli:file:"))
+        .map(|iri| entity(iri))
+        .collect();
+    graph.append(&mut versions);
+    let mut run = json!({
         "@id": activity,
         "@type": "prov:Activity",
         "prov:startedAtTime": started,
@@ -209,7 +273,21 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
         "prov:used": used.into_iter().map(id).collect::<Vec<_>>(),
         "prov:wasAssociatedWith": [id(session.clone()), id(daemon.clone())],
         "mcli:concept": concepts,
-    }));
+    });
+    let hook = matches!(
+        event_type,
+        EventType::HookEvaluated | EventType::HookBypassed
+    );
+    if hook {
+        // A denied action is recorded with its outcome.
+        run["mcli:outcome"] = json!(match decision {
+            Decision::Allow => "allow",
+            Decision::Patch => "patch",
+            Decision::Escalate => "escalate",
+            Decision::Deny => "deny",
+        });
+    }
+    graph.push(run);
     graph.push(json!({
         "@id": format!("urn:mcli:decision:{event_id}"),
         "@type": "prov:Entity",
@@ -228,10 +306,6 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
         ("mcli".into(), format!("{base}ns#")),
     ]);
 
-    let hook = matches!(
-        event_type,
-        EventType::HookEvaluated | EventType::HookBypassed
-    );
     let metrics = hook.then(|| Metrics {
         latency_ms,
         // A response never says `off`.

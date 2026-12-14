@@ -2,6 +2,7 @@
 
 pub(crate) mod agent;
 mod doctor;
+mod lineage;
 mod ontology;
 mod pack;
 mod patch;
@@ -108,6 +109,14 @@ pub enum Command {
         #[command(subcommand)]
         action: pack::Action,
     },
+    /// Explain how a file or commit came to be, from what mcli observed
+    Lineage {
+        /// A file, or a commit
+        target: String,
+        /// Print the shareable JSON: no paths
+        #[arg(long)]
+        json: bool,
+    },
     /// Start a repository's mcli.lock and stack tag
     Init {
         #[arg(long)]
@@ -181,6 +190,7 @@ impl Command {
             Command::Pack { action } => pack::run(env, action),
             Command::Init { stack, json } => sync::init(&stack, json),
             Command::Patch { action } => patch::run(env, action),
+            Command::Lineage { target, json } => done(lineage::run(env, &target, json)?),
         }
     }
 }

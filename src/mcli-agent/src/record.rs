@@ -4,44 +4,29 @@
 use std::time::{Duration, SystemTime};
 
 use mcli_contracts::{
-    BindingKind, EventType, HookEvalRequest, HookEvalResponse, Payload, Registry,
+    BindingKind, EventType, HookEvalRequest, HookEvalResponse, Payload, Registry, Trigger,
 };
 use mcli_core::{Decision, Mode};
 use mcli_domain::policy::PolicySnapshot;
-use mcli_telemetry::{digest, RawEvent};
+use mcli_telemetry::{blob_id, FileRef, RawEvent};
 
-/// Files of one request recorded as used.
+use crate::lineage::CommitRecord;
+
+/// Files of one event; a longer list is cut by the scrubber.
 const MAX_FILES: usize = 32;
 
-/// The part taken from the request, before evaluation consumes it. Content is
-/// reduced to digests here, so none is queued.
-pub(crate) fn seen(request: &HookEvalRequest) -> RawEvent {
-    let registry = Registry::builtin();
-    let trigger = serde_json::to_value(request.trigger).unwrap_or_default();
-    let concepts = registry
-        .bound(BindingKind::EventType, "hook.evaluated")
-        .iter()
-        .chain(registry.bound(BindingKind::Trigger, trigger.as_str().unwrap_or_default()))
-        .cloned()
-        .collect();
-    let content_digests = match &request.payload {
-        Payload::FileWrite { content, .. } => vec![digest(content.as_bytes())],
-        Payload::Git { staged } => staged
-            .iter()
-            .take(MAX_FILES)
-            .map(|file| digest(file.blob_sha.as_bytes()))
-            .collect(),
-        Payload::ToolCall { .. } => Vec::new(),
-    };
+/// An event of `event_type` with nothing decided.
+fn blank(event_type: EventType, surface: &str, root: &str, concepts: Vec<String>) -> RawEvent {
     RawEvent {
-        event_type: EventType::HookEvaluated,
+        event_type,
         time: SystemTime::now(),
-        trace_id: request.trace_id.clone(),
-        surface: request.actor.surface.clone(),
-        session_id: request.actor.session_id.clone(),
+        trace_id: String::new(),
+        surface: surface.into(),
+        session_id: None,
         git_identity: String::new(),
-        workspace_root: request.workspace_root.clone(),
-        content_digests,
+        workspace_root: root.into(),
+        files: Vec::new(),
+        commit: None,
         config_revision: String::new(),
         ontology_revision: String::new(),
         latency: Duration::ZERO,
@@ -53,6 +38,80 @@ pub(crate) fn seen(request: &HookEvalRequest) -> RawEvent {
         domain_tags: Vec::new(),
         lock_digest: None,
     }
+}
+
+/// The part taken from the request, before evaluation consumes it. Content is
+/// reduced to blob ids here, so none is queued.
+pub(crate) fn seen(request: &HookEvalRequest) -> RawEvent {
+    let registry = Registry::builtin();
+    let trigger = serde_json::to_value(request.trigger).unwrap_or_default();
+    let concepts = registry
+        .bound(BindingKind::EventType, "hook.evaluated")
+        .iter()
+        .chain(registry.bound(BindingKind::Trigger, trigger.as_str().unwrap_or_default()))
+        .cloned()
+        .collect();
+    let mut event = blank(
+        EventType::HookEvaluated,
+        &request.actor.surface,
+        &request.workspace_root,
+        concepts,
+    );
+    event.trace_id.clone_from(&request.trace_id);
+    event.session_id.clone_from(&request.actor.session_id);
+    // After a tool has run, the content it names is what it wrote.
+    let written = request.trigger == Trigger::PostToolUse;
+    event.files = match &request.payload {
+        Payload::FileWrite { path, content } => vec![FileRef {
+            blob: blob_id(content.as_bytes()),
+            path: Some(path.clone()),
+            from: None,
+            written,
+        }],
+        Payload::Git { staged } => staged
+            .iter()
+            .take(MAX_FILES)
+            .map(|file| FileRef {
+                blob: file.blob_sha.clone(),
+                path: Some(file.path.clone()),
+                from: None,
+                written: false,
+            })
+            .collect(),
+        Payload::ToolCall { .. } => Vec::new(),
+    };
+    event
+}
+
+/// A commit, as one event for every [`MAX_FILES`] files.
+pub(crate) fn committed(record: &CommitRecord, snapshot: &PolicySnapshot) -> Vec<RawEvent> {
+    let concepts = Registry::builtin()
+        .bound(BindingKind::EventType, "verb.ran")
+        .to_vec();
+    let event = |files: &[crate::lineage::CommitFile]| {
+        let mut event = blank(
+            EventType::VerbRan,
+            "git",
+            &record.workspace_root,
+            concepts.clone(),
+        );
+        event.commit = Some(record.commit.clone());
+        event.config_revision.clone_from(&snapshot.revision);
+        event
+            .ontology_revision
+            .clone_from(&snapshot.ontology_revision);
+        event.files = files
+            .iter()
+            .map(|file| FileRef {
+                blob: file.blob.clone(),
+                path: Some(file.path.clone()),
+                from: file.from.clone(),
+                written: false,
+            })
+            .collect();
+        event
+    };
+    record.files.chunks(MAX_FILES).map(event).collect()
 }
 
 /// Add what was decided. Only rules of the loaded policy are named: an

@@ -5,16 +5,18 @@ this repo or redo this work.**
 
 ## State
 
-- Branch `feat/packs-engine-ontology`, from `main` at `1d55386`.
-- Full gate **52/52 PASS**, `cargo deny` ok, on build-box label `resume` (2026-12-13 21:19):
-  seam, packs (07), engine (06), ontology (26), daemon wiring.
-- After that snapshot: `combine.rs` keeps a fix on a `deny` (06-TC-05). mcli-domain tests pass.
-- Daemon: `src/mcli-agent/src/rules.rs` (verified packs from `$MCLI_HOME/mcli-sources.yaml`,
-  built-in guards in shadow, 5 s reload, 7 d max age).
-- Owner on a rejected pack at startup, verbatim: "keep the warning, don't block".
-- CLI wiring done (`sync`, `lock`, `pack`, `init`, `patch apply`, hook patch saving,
-  `validate-pack` compiles rules, signed-pack end-to-end test). Full gate 54/54 per its agent.
-  No subagents running.
+- `main` `1d55386`; `feat/packs-engine-ontology` `20f15b8` committed and pushed (owner asked); no PR.
+- Current branch `feat/lineage` off `20f15b8`, nothing committed. Gate was 54/54 on `20f15b8`'s code.
+- Owner, verbatim: "yes, commit on a new branch and push it", "start plan 13 on a branch off this one",
+  "should we onboard this to GSD for tracking and build?" (answered: recommend no, `plans/` is the
+  contract; no reply yet). Committing or pushing `feat/lineage` has not been asked for.
+- Repo is public: no build-box name or local paths in files.
+
+**2026-12-13, latest (supersedes "Next" item 2 below):** plan 13 is built and wired on `feat/lineage`,
+committed and pushed (owner: "yes, commit and push"), no PR; full gate **63/63** (label `lineage`, rerun by the main session). Gaps are in plan 13
+"As built". Both `.claude/worktrees/agent-*` copies are now redundant (not removed).
+Waiting on owner: lineage retention default and config key (nothing calls `prune`);
+whether the export (shape of the envelope's `provenance` member) needs its own schema.
 
 ## Remote build
 
@@ -27,7 +29,29 @@ Done after `/clear` (2026-12-13 ~22:31): gate **54/54** confirmed on label `resu
 and statuses for plans 06, 07, 26; 26-TC-02 passed once against the real viewer loader.
 
 1. Committed and pushed on `feat/packs-engine-ontology` (owner asked); no PR yet, `main` unchanged.
-2. Then plan 13 (lineage).
+2. Plan 13. Design: the lineage store ingests the PROV graph of each telemetry envelope (keyed,
+   path-free) plus local-only paths and commit ids; file identity = git blob id.
+   - **Store: done**, uncommitted in `.claude/worktrees/agent-a6a09af1fe306486d`: `src/mcli-lineage`,
+     workspace member, `Cargo.lock`, tests `lineage_*` + `tests/support/lineage.rs`. Agent's run: 17
+     tests (13-TC-03,04,05,06,08), clippy, fmt ok; verify.sh not run; tests never seen red.
+     API: `ProvStore::open(path)` (tightens parent dir to 0700, give own subdir), `insert(graph,
+     &Local{paths,commit,recorded_at})`, `note_gap(n)`, `prune(t)`/`last_prune`, `paths_of`,
+     `trace(&store, &Ref::{Entity,Path,Commit})` -> `LineageGraph{found,nodes,gaps}.to_jsonld()`.
+     Wiring notes: `scrub` graphs make no file entities yet (need `wasGeneratedBy`/`wasDerivedFrom`);
+     one bad value rejects the insert (ids `urn: pack: rule: ontology: config: source:`,
+     `urn:mcli:file:<token>`, inline `qualifiedAssociation`, `mcli:outcome`); hash the current file
+     and use `Ref::Entity` (Path = last recorded); export omits gaps and the "observed actions, not
+     proof" note (caller adds); nothing calls `prune` yet (retention config needed).
+   - **Pack PROV: done**, uncommitted in `.claude/worktrees/agent-a889e3a4bef12ab8b` (branch
+     `worktree-agent-a889e3a4bef12ab8b`): `mcli_packs::{build_at}`, `VerifiedPack::provenance()`,
+     rule `reference` field. Agent's run: 294 tests, clippy, fmt ok; verify.sh not run.
+     Gaps: times only with `SOURCE_DATE_EPOCH`; strict graph equality on verify (shape changes
+     need a compat path); no registry/ontology build PROV; `reference` undocumented.
+   - No agents running. Next: copy both worktrees' changes (incl. untracked) into `feat/lineage`, then wire: daemon
+     feeds the store (plus pack `provenance()` on load), telemetry digests become git blob ids,
+     `post-commit` shim, `mcli lineage [--json]`, `GET /v1/lineage/{ref}`, export; tests
+     13-TC-01,02,07,09,11; full gate; "As built" in plan 13 (MCP/injection events wait for
+     plan 09). Never `git add` `.claude/`.
 
 Gaps not wired: per-workspace targeting, approved MCP server list (no org config yet), shadow hits
 not recorded (no data for rule promotion), one patch per response.

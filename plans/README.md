@@ -46,7 +46,7 @@ produces the first baseline; until then every latency figure here is a target.
 | [10-capability-registry](10-capability-registry.md) | manifests, lifecycle, discovery | 09 | core | Q2 | planned |
 | [11-ea-mediation](11-ea-mediation.md) | EA provider interface, Git ADR, LeanIX | 10 | optional | Q2-Q3 | planned |
 | [12-ingest-drift](12-ingest-drift.md) | scraper/differ adapter, drift hook | 10 | optional | Q1-Q3 | planned |
-| [13-lineage](13-lineage.md) | PROV-O graph, `mcli lineage`; records from the first event | 05, 07, 09, 14A | core | Q1-Q3 | planned |
+| [13-lineage](13-lineage.md) | PROV-O graph, `mcli lineage`; records from the first event | 05, 07, 09, 14A | core | Q1-Q3 | built, gaps in plan |
 | [14-ontology-projection](14-ontology-projection.md) | concept registry, then compiled tiers | A: 02; B: 07 | core | A: Q1; B: Q3 | part A built, gaps in plan |
 | [15-aicl-mediation](15-aicl-mediation.md) | escalation over IF-04 | 05, 06 | optional | Q4 | planned |
 | [16-control-plane](16-control-plane.md) | discovery stream, multi-node coherency | 08 | optional | Q4 | planned |

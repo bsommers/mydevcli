@@ -202,9 +202,59 @@
         }
       }
     },
+    "/v1/commits": {
+      "post": {
+        "summary": "Link a commit to its file versions (the post-commit shim; stays local)",
+        "responses": {
+          "200": {
+            "description": "Queued; `degraded` names what is being lost"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong peer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Too large (default 8 MiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Starting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/lineage/{ref}": {
       "get": {
-        "summary": "Provenance of a file or event",
+        "summary": "Provenance of a file version: an entity id, commit id or git blob id",
         "responses": {
           "200": {
             "description": "OK"

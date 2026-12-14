@@ -25,6 +25,10 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 tempfile = "3"
 
 [[test]]
+name = "packs_prov"
+path = "../../tests/security/packs_prov.rs"
+
+[[test]]
 name = "packs_compose"
 path = "../../tests/unit/packs_compose.rs"
 

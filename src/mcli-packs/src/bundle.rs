@@ -11,6 +11,8 @@ use mcli_contracts::{decode, Kind, Pack};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::prov;
+
 const MAGIC: &[u8] = b"MCPACK1\n";
 const MAX_ENVELOPE: usize = 8 * 1024;
 /// Largest bundle file that is read.
@@ -207,12 +209,34 @@ impl fmt::Display for BuildError {
 
 impl std::error::Error for BuildError {}
 
-/// Packs a directory into an unsigned bundle. The same files give the same
-/// bytes. `.git` and `*.mcpack` files are left out; symlinks are refused.
+/// Packs a directory into an unsigned bundle with its build provenance. The
+/// same files give the same bytes. `.git` and `*.mcpack` files are left out;
+/// symlinks and a `prov.jsonld` of the directory's own are refused. Build times
+/// are recorded only from `SOURCE_DATE_EPOCH`.
 pub fn build(dir: &Path) -> Result<(Bundle, Pack), BuildError> {
+    let epoch = match std::env::var_os("SOURCE_DATE_EPOCH") {
+        None => None,
+        Some(v) => Some(v.to_str().and_then(|v| v.parse().ok()).ok_or_else(|| {
+            BuildError(format!(
+                "SOURCE_DATE_EPOCH {v:?} is not a number of seconds"
+            ))
+        })?),
+    };
+    build_at(dir, epoch)
+}
+
+/// [`build`] with the build time given, in Unix seconds, not read from the
+/// environment.
+pub fn build_at(dir: &Path, epoch: Option<u64>) -> Result<(Bundle, Pack), BuildError> {
     let mut files = BTreeMap::new();
-    collect(dir, "", &mut files, &mut 0).map_err(BuildError)?;
+    let mut total = 0;
+    collect(dir, "", &mut files, &mut total).map_err(BuildError)?;
     let pack = manifest(&files).map_err(BuildError)?;
+    let prov = prov::document(&pack, &files, epoch).map_err(BuildError)?;
+    if files.len() >= MAX_ENTRIES || total + prov.len() as u64 + 1024 > MAX_EXPANDED {
+        return Err(BuildError("pack is over the size limits".into()));
+    }
+    files.insert(prov::PROV.into(), prov);
 
     let io = |e: std::io::Error| BuildError(e.to_string());
     let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
@@ -251,6 +275,9 @@ fn collect(
             continue;
         }
         let path = format!("{prefix}{name}");
+        if path == prov::PROV {
+            return Err(format!("{path}: the build writes this file"));
+        }
         let kind = entry.file_type().map_err(io)?;
         if kind.is_dir() {
             if path.split('/').count() > 16 {
