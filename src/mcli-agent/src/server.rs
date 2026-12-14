@@ -36,7 +36,7 @@ use tokio::time::timeout;
 
 use crate::auth::{self, PeerCredentials};
 use crate::settings::{Change, Settings};
-use crate::{lineage, paths, record};
+use crate::{lineage, paths, patterns, record};
 
 /// Set by a git hook run with `MCLI_BYPASS_REASON`. The reason stays on this machine.
 pub const BYPASS_HEADER: &str = "x-mcli-bypass";
@@ -96,6 +96,11 @@ struct Counters {
     unavailable: AtomicU64,
     overloaded: AtomicU64,
     evicted: AtomicU64,
+    /// Patterns written, by this daemon or reported to it.
+    injections: AtomicU64,
+    /// Proxied MCP calls and withheld tools reported by `mcli mcp serve`.
+    tool_invocations: AtomicU64,
+    tools_withheld: AtomicU64,
 }
 
 struct App {
@@ -386,6 +391,9 @@ fn router(app: Arc<App>) -> Router {
         .route("/v1/hooks/evaluate", post(evaluate))
         .route("/v1/system/plumbing", get(plumbing))
         .route("/v1/commits", post(commit))
+        .route("/v1/patterns/inject", post(inject))
+        .route("/v1/patterns/injected", post(injected))
+        .route("/v1/mcp/events", post(proxied))
         .route("/v1/lineage/{*reference}", get(lineage_of))
         .route("/v1/config", get(config))
         .route(
@@ -559,23 +567,58 @@ async fn receive(
     Ok((bytes, charge))
 }
 
+/// A whole request body, within the size, budget and time limits.
+async fn body_of(
+    app: &App,
+    activity: &Activity,
+    request: Request<Body>,
+) -> Result<(Vec<u8>, Charge), Response> {
+    let received = receive(app, request.into_body(), activity);
+    match timeout(BODY_TIMEOUT, received).await {
+        Ok(received) => received,
+        Err(_) => Err(closing(error(
+            StatusCode::REQUEST_TIMEOUT,
+            "timeout",
+            "the request body took too long",
+        ))),
+    }
+}
+
+/// Returns what is being lost, which is never silent (G6).
+fn record_all(sink: &dyn EventSink, events: Vec<mcli_telemetry::RawEvent>) -> Vec<&'static str> {
+    for event in events {
+        sink.emit(event);
+    }
+    [
+        (sink.lineage_losing(), "lineage"),
+        (sink.losing(), "telemetry"),
+    ]
+    .into_iter()
+    .filter_map(|(losing, name)| losing.then_some(name))
+    .collect()
+}
+
+fn recorded(app: &App, events: impl FnOnce() -> Vec<mcli_telemetry::RawEvent>) -> Response {
+    let Some(sink) = &app.sink else {
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+            "nothing is being recorded",
+        );
+    };
+    let degraded = record_all(sink.as_ref(), events());
+    Json(serde_json::json!({ "degraded": degraded })).into_response()
+}
+
 /// A commit reported by the `post-commit` shim. It is only queued here.
 async fn commit(
     State(app): State<Arc<App>>,
     Extension(activity): Extension<Arc<Activity>>,
     request: Request<Body>,
 ) -> Response {
-    let received = receive(&app, request.into_body(), &activity);
-    let (body, _charge) = match timeout(BODY_TIMEOUT, received).await {
-        Ok(Ok(received)) => received,
-        Ok(Err(refusal)) => return refusal,
-        Err(_) => {
-            return closing(error(
-                StatusCode::REQUEST_TIMEOUT,
-                "timeout",
-                "the request body took too long",
-            ))
-        }
+    let (body, _charge) = match body_of(&app, &activity, request).await {
+        Ok(received) => received,
+        Err(refusal) => return refusal,
     };
     let _busy = activity.busy();
     let Some(record) = lineage::CommitRecord::parse(&body) else {
@@ -585,22 +628,101 @@ async fn commit(
             "not a commit record",
         );
     };
-    let Some(sink) = &app.sink else {
+    recorded(&app, || record::committed(&record, &app.host.snapshot()))
+}
+
+/// An injection the command line made itself. It is only queued here.
+async fn injected(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    request: Request<Body>,
+) -> Response {
+    let (body, _charge) = match body_of(&app, &activity, request).await {
+        Ok(received) => received,
+        Err(refusal) => return refusal,
+    };
+    let _busy = activity.busy();
+    let Some(record) = lineage::InjectionRecord::parse(&body) else {
         return error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "unavailable",
-            "nothing is being recorded",
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "not an injection record",
         );
     };
-    for event in record::committed(&record, &app.host.snapshot()) {
-        sink.emit(event);
-    }
-    let degraded: &[&str] = if sink.lineage_losing() {
-        &["lineage"]
-    } else {
-        &[]
+    app.counters.injections.fetch_add(1, Ordering::Relaxed);
+    recorded(&app, || record::injected(&record, &app.host.snapshot()))
+}
+
+/// A proxied MCP tool, reported by `mcli mcp serve`. It is only queued here.
+async fn proxied(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    request: Request<Body>,
+) -> Response {
+    let (body, _charge) = match body_of(&app, &activity, request).await {
+        Ok(received) => received,
+        Err(refusal) => return refusal,
     };
-    Json(serde_json::json!({ "degraded": degraded })).into_response()
+    let _busy = activity.busy();
+    let Some(record) = lineage::McpRecord::parse(&body) else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "not an MCP tool record",
+        );
+    };
+    match record.event {
+        lineage::McpEvent::Invoked => &app.counters.tool_invocations,
+        lineage::McpEvent::Withheld => &app.counters.tools_withheld,
+    }
+    .fetch_add(1, Ordering::Relaxed);
+    recorded(&app, || {
+        vec![record::proxied(&record, &app.host.snapshot())]
+    })
+}
+
+/// Plan, and unless it is a dry run write, a pattern.
+async fn inject(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    request: Request<Body>,
+) -> Response {
+    let Some(home) = app.home.clone() else {
+        return error(StatusCode::NOT_FOUND, "not_found", "no such endpoint");
+    };
+    let (body, charge) = match body_of(&app, &activity, request).await {
+        Ok(received) => received,
+        Err(refusal) => return refusal,
+    };
+    let _busy = activity.busy();
+    let turn = timeout(PLUMBING_WAIT, app.plumbing.clone().acquire_owned()).await;
+    let Ok(Ok(turn)) = turn else {
+        return overloaded(&app, "too many injections are running");
+    };
+    let (host, sink, app) = (app.host.clone(), app.sink.clone(), app.clone());
+    // Verifying packs and writing files block; a write once begun is finished.
+    tokio::task::spawn_blocking(move || {
+        let (_turn, _charge) = (turn, charge);
+        let (mut answer, record) = match patterns::inject(&home, &body) {
+            Ok(done) => done,
+            Err(refused) => return error(refused.status, refused.code, &refused.message),
+        };
+        if record.is_some() {
+            app.counters.injections.fetch_add(1, Ordering::Relaxed);
+        }
+        if let (Some(record), Some(sink)) = (record, sink) {
+            let lost = record_all(sink.as_ref(), record::injected(&record, &host.snapshot()));
+            if let Some(degraded) = answer["degraded"].as_array_mut() {
+                degraded.extend(lost.into_iter().map(Into::into));
+            }
+        }
+        Json(answer).into_response()
+    })
+    .await
+    .unwrap_or_else(|e| {
+        tracing::error!(error = %e, "injection worker failed");
+        internal()
+    })
 }
 
 async fn lineage_of(
@@ -872,6 +994,9 @@ fn own_health(app: &App) -> HealthReport {
         ("unavailable", &c.unavailable),
         ("overloaded", &c.overloaded),
         ("evicted", &c.evicted),
+        ("injections", &c.injections),
+        ("tool_invocations", &c.tool_invocations),
+        ("tools_withheld", &c.tools_withheld),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_string(), value.load(Ordering::Relaxed)))

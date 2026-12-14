@@ -274,19 +274,92 @@ fn is_object_id(s: &str) -> bool {
     matches!(s.len(), 40 | 64) && is_hex(s)
 }
 
+fn valid(workspace_root: &str, files: &[CommitFile]) -> bool {
+    let file = |f: &CommitFile| {
+        !f.path.is_empty()
+            && f.path.len() <= 4096
+            && is_object_id(&f.blob)
+            && f.from.as_deref().is_none_or(is_object_id)
+    };
+    workspace_root.starts_with('/') && files.len() <= MAX_COMMIT_FILES && files.iter().all(file)
+}
+
 impl CommitRecord {
     pub(crate) fn parse(body: &[u8]) -> Option<Self> {
         let record: Self = serde_json::from_slice(body).ok()?;
-        let file = |f: &CommitFile| {
-            !f.path.is_empty()
-                && f.path.len() <= 4096
-                && is_object_id(&f.blob)
-                && f.from.as_deref().is_none_or(is_object_id)
+        (is_object_id(&record.commit) && valid(&record.workspace_root, &record.files))
+            .then_some(record)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum McpEvent {
+    Invoked,
+    Withheld,
+}
+
+/// What `mcli mcp serve` reports of a proxied tool. There is no field for
+/// arguments or results, and an unknown one is refused (G5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpRecord {
+    pub workspace_root: String,
+    /// The assistant that asked.
+    pub surface: String,
+    pub event: McpEvent,
+    pub server: String,
+    pub tool: String,
+}
+
+impl McpRecord {
+    pub(crate) fn parse(body: &[u8]) -> Option<Self> {
+        let record: Self = serde_json::from_slice(body).ok()?;
+        (record.surface.len() <= 64
+            && record.server.len() <= 200
+            && record.tool.len() <= 128
+            && record.workspace_root.len() <= 4096
+            && valid(&record.workspace_root, &[]))
+        .then_some(record)
+    }
+}
+
+/// A pattern that was injected, as `mcli pattern inject` or the daemon itself
+/// reports it. Paths and ids only: no content, no parameters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InjectionRecord {
+    pub workspace_root: String,
+    /// `cli`, or the assistant that asked.
+    pub surface: String,
+    pub pattern_id: String,
+    pub concepts: Vec<String>,
+    pub lock_digest: String,
+    pub files: Vec<CommitFile>,
+}
+
+impl InjectionRecord {
+    /// What `applied` did.
+    pub fn new(plan: &mcli_inject::Plan, applied: &mcli_inject::Applied, surface: &str) -> Self {
+        let file = |f: &mcli_inject::WrittenFile| CommitFile {
+            path: f.path.clone(),
+            blob: f.blob.clone(),
+            from: f.from.clone(),
         };
-        (record.workspace_root.starts_with('/')
-            && is_object_id(&record.commit)
-            && record.files.len() <= MAX_COMMIT_FILES
-            && record.files.iter().all(file))
+        Self {
+            workspace_root: plan.root.to_string_lossy().into_owned(),
+            surface: surface.into(),
+            pattern_id: plan.pattern_id.clone(),
+            concepts: plan.concepts.clone(),
+            lock_digest: applied.lock_digest.clone(),
+            files: applied.written.iter().map(file).collect(),
+        }
+    }
+
+    pub(crate) fn parse(body: &[u8]) -> Option<Self> {
+        let record: Self = serde_json::from_slice(body).ok()?;
+        (record.pattern_id.len() <= 200
+            && record.concepts.len() <= 64
+            && valid(&record.workspace_root, &record.files))
         .then_some(record)
     }
 }

@@ -76,6 +76,7 @@ wire_enum!(EventType as event_type {
     SyncCompleted = "sync.completed", ConfigApplied = "config.applied",
     ConfigRejected = "config.rejected", CapabilityChanged = "capability.changed",
     McpToolInvoked = "mcp.tool_invoked",
+        McpToolWithheld = "mcp.tool_withheld",
     VerbRan = "verb.ran", AgentAction = "agent.action",
     PackBuilt = "pack.built", OntologyBuilt = "ontology.built",
 });

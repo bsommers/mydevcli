@@ -25,7 +25,7 @@ Solid boxes exist. Dashed boxes are planned, with the plan number.
 | A proposed fix, not only a refusal | rule engine: Tree-sitter and Wasm rules, unified diffs | planned [06] |
 | Organization rules that stay current but reproducible | signed pack registry, pack composition, `mcli.lock` | planned [07, 18] |
 | Settings changes that apply without a restart | layered config and live reload, `mcli config` | planned [08] |
-| Approved patterns and tools inside the assistant | local MCP server and proxy, capability registry, MCP Forge | planned [09, 10, 19] |
+| Approved patterns and tools inside the assistant | local MCP server and proxy, capability registry, MCP Forge | local server built [09] (stdio; no upstream configuration yet); rest planned [10, 19] |
 | Architecture decisions applied to their work | architecture providers (Git ADRs, LeanIX) | planned [11] |
 | Warning of schema drift | scraper/differ adapter and drift hook | planned [12] |
 | "Why is this code like this?" | provenance graph, `mcli lineage` | built, with gaps [13] |
@@ -73,7 +73,7 @@ defined contract does not mean a running implementation.
 | IF-04 | agent ↔ mediator | gRPC `mcli.mediation.v1` | planned [15, 20] |
 | IF-05 | agent → collector | OTLP and PROV-O JSON-LD | OTLP sender built [05]; PROV-O and collector planned [13, 21] |
 | IF-06 | shims and extensions ↔ agent | HTTP/1.1 and JSON on a Unix socket | agent [03], git and Claude Code shims [04] built; extensions planned [23] |
-| IF-07 | assistants and IDEs ↔ agent | MCP, stdio or loopback HTTP | planned [09] |
+| IF-07 | assistants and IDEs ↔ agent | MCP, stdio or loopback HTTP | stdio built [09]; HTTP planned |
 | IF-08 | agent/mediator ↔ EA system | `mcli.ea.v1` provider (defined in plan 11) | planned [11] |
 | IF-09 | anyone → component health | `ComponentHealthReport` | agent's `/v1/system/plumbing` built [03]; `mcli doctor` built [04]; other components planned |
 | IF-10 | console → fleet backend | REST (defined in plan 22) | planned [17, 21, 22] |

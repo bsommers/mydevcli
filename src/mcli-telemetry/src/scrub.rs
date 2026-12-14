@@ -41,6 +41,8 @@ pub struct RawEvent {
     /// Rules of the loaded policy only.
     pub rule_ids: Vec<String>,
     pub pattern_id: Option<String>,
+    /// The approved MCP server and tool of a proxied call. Never its arguments.
+    pub tool: Option<(String, String)>,
     pub concepts: Vec<String>,
     pub domain_tags: Vec<String>,
     pub lock_digest: Option<String>,
@@ -189,6 +191,7 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
         decision,
         rule_ids,
         pattern_id,
+        tool,
         concepts,
         domain_tags,
         lock_digest,
@@ -238,6 +241,23 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
         used.push(format!("urn:mcli:ontology:{revision}"));
     }
     used.extend(rule_ids.iter().map(|r| format!("urn:mcli:rule:{r}")));
+    let injected = pattern_id
+        .as_deref()
+        .filter(|p| event_type == EventType::PatternInjected && is_rule_id(p));
+    used.extend(injected.map(|p| format!("urn:mcli:pattern:{p}")));
+    let proxied = tool.filter(|(server, tool)| {
+        let name = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+        matches!(
+            event_type,
+            EventType::McpToolInvoked | EventType::McpToolWithheld
+        ) && is_rule_id(server)
+            && (1..=64).contains(&tool.len())
+            && tool.bytes().all(name)
+    });
+    if let Some((server, tool)) = proxied {
+        used.push(format!("urn:mcli:mcp-server:{server}"));
+        used.push(format!("urn:mcli:mcp-tool:{server}/{tool}"));
+    }
     let activity = format!("urn:mcli:activity:{event_id}");
     let mut versions = Vec::new();
     for file in files.iter().filter(|f| is_blob(&f.blob)).take(MAX_LIST) {

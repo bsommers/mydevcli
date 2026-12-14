@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 
 use mcli_contracts::{ErrorBody, HookEvalRequest, HookEvalResponse};
 use mcli_core::{ErrorCode, McliError, McliHome};
+use serde::Serialize;
 use serde_json::Value;
 
-use crate::lineage::CommitRecord;
+use crate::lineage::{CommitRecord, InjectionRecord, McpRecord};
 use crate::server::BYPASS_HEADER;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -72,8 +73,22 @@ pub fn config(home: &McliHome, method: &str, target: &str, body: &[u8]) -> Resul
 
 /// `POST /v1/commits`. Returns what the daemon could not record.
 pub fn record_commit(home: &McliHome, record: &CommitRecord) -> Result<Vec<String>, Failure> {
+    report(home, "/v1/commits", record)
+}
+
+/// `POST /v1/patterns/injected`, as `record_commit`.
+pub fn record_injection(home: &McliHome, record: &InjectionRecord) -> Result<Vec<String>, Failure> {
+    report(home, "/v1/patterns/injected", record)
+}
+
+/// `POST /v1/mcp/events`, as `record_commit`.
+pub fn record_mcp(home: &McliHome, record: &McpRecord) -> Result<Vec<String>, Failure> {
+    report(home, "/v1/mcp/events", record)
+}
+
+fn report(home: &McliHome, path: &str, record: &impl Serialize) -> Result<Vec<String>, Failure> {
     let body = serde_json::to_vec(record).map_err(|e| Failure::Refused(e.to_string()))?;
-    let answer = post(home, "/v1/commits", &body)?;
+    let answer = post(home, path, &body)?;
     let answer: Value =
         serde_json::from_str(&answer).map_err(|_| Failure::Refused("unreadable answer".into()))?;
     let degraded = answer["degraded"].as_array().into_iter().flatten();

@@ -48,6 +48,7 @@
         "config.rejected",
         "capability.changed",
         "mcp.tool_invoked",
+        "mcp.tool_withheld",
         "verb.ran",
         "agent.action",
         "pack.built",

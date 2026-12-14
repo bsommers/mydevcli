@@ -56,3 +56,41 @@ Verify: `scripts/verify.sh`.
 
 ## Done when
 An assistant injects the golden pattern, the lock records it, and the hooks pass on the result.
+
+## As built
+
+Built: `mcli-inject` (shared by `mcli pattern inject`, `POST /v1/patterns/inject` and MCP),
+`mcli mcp serve` over stdio, the upstream multiplexer, and registration in Claude Code.
+
+- **Workspace.** The repository around the server's working directory, plus the client's MCP
+  roots. The file system root, the home directory and its parents are never one. A tool argument
+  can only point inside these. A relative `target_dir` is under the first.
+- **No `force`** over MCP or the API; only the command line can replace a file that differs.
+- **Admin tools** (`--admin`): `mcli_admin_config_explain` and `mcli_admin_config_set`. `set`
+  refuses anything less strict than the value now in force, including undoing a local
+  tightening. There is no `unset` or `apply`.
+- **Changes.** The installed packs, pack sources, local and repository configuration are
+  looked at once a second; upstream `list_changed` is forwarded.
+- **Records.** `mcp.tool_invoked` and the new `mcp.tool_withheld` carry server and tool only
+  (`POST /v1/mcp/events`, which refuses unknown fields). A lost record is in the answer's
+  `degraded` (`_meta` for proxied results) and counted. The MCP library's logging is off, as it
+  would print arguments.
+- **Registration.** User scope: `mcpServers.mcli` in `$CLAUDE_CONFIG_DIR/.claude.json`, else
+  `~/.claude.json`. An entry of that name that is not exactly ours is left alone.
+
+### Gaps
+
+- No organisation configuration loader and no OS keychain, so `mcli mcp serve` starts with an
+  empty approved list: the proxy is exercised by tests only. Servers are never read from a
+  repository or a local file.
+- No loopback HTTP transport (and so no per-session token or `Origin` check). Only protocol
+  revisions with an `initialize` handshake are offered.
+- A digest pin covers the command file only, not its arguments, interpreter targets or
+  libraries.
+- An apply that is killed part way can leave some files written.
+- The pattern template syntax has no escape.
+- Pack targeting is not applied to patterns.
+- There is no `mcli pattern list`; `list_patterns` over MCP is the only listing.
+- Claude Code rewrites `.claude.json` while running; a `bootstrap` or `uninstall` at the same
+  moment can lose one of the two writes. The server was not tried in a live Claude Code session.
+- The latency test (09-TC-09) uses one small pack.

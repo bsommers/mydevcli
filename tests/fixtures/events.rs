@@ -27,6 +27,7 @@ pub fn event(n: u32) -> RawEvent {
         mode: Mode::Enforce,
         decision: Decision::Allow,
         rule_ids: Vec::new(),
+        tool: None,
         pattern_id: None,
         concepts: vec!["dev:hook-evaluation".into()],
         domain_tags: Vec::new(),

@@ -50,7 +50,7 @@ fn event(env: &dyn Env, name: &str) -> Option<Event> {
 const BYPASS: &str = "MCLI_BYPASS_REASON";
 
 /// `--home` outranks the environment, so an installed hook cannot be redirected.
-struct Pinned<'a>(Option<&'a Path>, &'a dyn Env);
+pub(crate) struct Pinned<'a>(pub(crate) Option<&'a Path>, pub(crate) &'a dyn Env);
 
 impl Env for Pinned<'_> {
     fn var(&self, key: &str) -> Option<OsString> {

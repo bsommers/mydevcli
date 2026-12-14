@@ -15,6 +15,12 @@ mod source;
 mod store;
 mod workspace;
 
+/// Trust roots and pack sources, in the mcli home and never in a repository.
+pub const SOURCES_FILE: &str = "mcli-sources.yaml";
+
+/// A pack no source has confirmed for this long is stale.
+pub const MAX_AGE: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
+
 pub use bundle::{build, build_at, bundle_file_name, BuildError, Bundle, MAX_BUNDLE_BYTES};
 pub use compose::{compose, Conflict, ConflictKind};
 pub use config::{ConfigError, SourceSpec, SourcesConfig, TrustEntry, TrustRoot};

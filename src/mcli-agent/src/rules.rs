@@ -2,7 +2,7 @@
 //!
 //! Local files only (G1); `mcli sync` is what fetches.
 
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use mcli_contracts::{OnUnavailable, Severity};
 use mcli_core::{McliHome, Mode};
@@ -13,11 +13,7 @@ use serde_json::{json, Value};
 
 use crate::settings::Settings;
 
-/// Trust roots and pack sources, in the mcli home and never in a repository.
-pub const SOURCES_FILE: &str = "mcli-sources.yaml";
-
-/// A pack no source has confirmed for this long is stale.
-pub const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+pub use mcli_packs::{MAX_AGE, SOURCES_FILE};
 
 /// No evaluator has this id, so its rules report themselves as not checked.
 const UNAVAILABLE: &str = "packs";

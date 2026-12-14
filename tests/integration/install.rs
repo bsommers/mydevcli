@@ -340,3 +340,107 @@ fn an_edited_git_config_keeps_the_edit_and_gets_its_hooks_path_back() {
     assert_eq!(git(&["config", "--global", "core.hooksPath"]), "~/hooks\n");
     assert_eq!(git(&["config", "--global", "alias.st"]), "status\n");
 }
+
+fn claude_json(sandbox: &Sandbox) -> std::path::PathBuf {
+    sandbox.home().join(".claude.json")
+}
+
+fn servers(sandbox: &Sandbox) -> Value {
+    let raw = std::fs::read_to_string(claude_json(sandbox)).unwrap();
+    serde_json::from_str::<Value>(&raw).unwrap()["mcpServers"].clone()
+}
+
+const THEIR_SERVERS: &str = r#"{
+  "numStartups": 7,
+  "mcpServers": {
+    "theirs": {"type": "stdio", "command": "their-server", "env": {"B": "2", "A": "1"}}
+  },
+  "projects": {"/p": {"x": 1.50}}
+}
+"#;
+
+#[test]
+fn the_mcp_server_is_registered_beside_theirs_and_removed_again() {
+    let sandbox = Sandbox::new();
+    write(&settings(&sandbox), THEIRS);
+    write(&claude_json(&sandbox), THEIR_SERVERS);
+    let dry = ok(&sandbox, &["bootstrap", "--dry-run"]);
+    assert!(dry.contains(".claude.json"), "{dry}");
+    let before = snapshot(&sandbox.home());
+
+    ok(&sandbox, &["bootstrap"]);
+    let ours = servers(&sandbox)["mcli"].clone();
+    assert_eq!(ours["type"], "stdio");
+    assert!(ours["command"].as_str().unwrap().ends_with("/mcli"));
+    assert_eq!(
+        ours["args"],
+        json!(["mcp", "serve", "--home", sandbox.mcli_home()])
+    );
+    let raw = std::fs::read_to_string(claude_json(&sandbox)).unwrap();
+    assert!(
+        raw.contains(
+            r#"{"type": "stdio", "command": "their-server", "env": {"B": "2", "A": "1"}}"#
+        ),
+        "{raw}"
+    );
+    assert!(raw.contains(r#"{"/p": {"x": 1.50}}"#), "{raw}");
+    let once = snapshot(&sandbox.home());
+    ok(&sandbox, &["bootstrap"]);
+    assert_eq!(snapshot(&sandbox.home()), once, "idempotent");
+
+    ok(&sandbox, &["uninstall"]);
+    assert_eq!(snapshot(&sandbox.home()), before);
+}
+
+#[test]
+fn uninstall_keeps_what_claude_code_wrote_since() {
+    let sandbox = Sandbox::new();
+    std::fs::create_dir_all(sandbox.home().join(".claude")).unwrap();
+    ok(&sandbox, &["bootstrap", "--surface", "claude-code"]);
+    // Claude Code rewrites this file all the time.
+    let raw = std::fs::read_to_string(claude_json(&sandbox)).unwrap();
+    let mut value: Value = serde_json::from_str(&raw).unwrap();
+    value["numStartups"] = json!(2);
+    value["mcpServers"]["later"] = json!({"command": "later"});
+    write(&claude_json(&sandbox), &value.to_string());
+
+    ok(&sandbox, &["uninstall"]);
+    let raw = std::fs::read_to_string(claude_json(&sandbox)).unwrap();
+    let value: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(value["numStartups"], 2);
+    assert_eq!(value["mcpServers"], json!({"later": {"command": "later"}}));
+}
+
+#[test]
+fn a_server_of_theirs_named_mcli_is_left_alone() {
+    let sandbox = Sandbox::new();
+    std::fs::create_dir_all(sandbox.home().join(".claude")).unwrap();
+    let theirs = r#"{"mcpServers": {"mcli": {"command": "mine", "args": []}}}"#;
+    write(&claude_json(&sandbox), theirs);
+    let said = ok(&sandbox, &["bootstrap", "--surface", "claude-code"]);
+    assert!(said.contains("kept"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(claude_json(&sandbox)).unwrap(),
+        theirs
+    );
+    ok(&sandbox, &["uninstall"]);
+    assert_eq!(
+        std::fs::read_to_string(claude_json(&sandbox)).unwrap(),
+        theirs
+    );
+}
+
+#[test]
+fn the_mcp_entry_follows_claude_config_dir() {
+    let sandbox = Sandbox::new();
+    let dir = sandbox.path("elsewhere");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut command = sandbox.command(support::MCLI);
+    command
+        .args(["bootstrap", "--surface", "claude-code"])
+        .env("CLAUDE_CONFIG_DIR", &dir);
+    let out = command.output().unwrap();
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(dir.join(".claude.json").exists());
+    assert!(!claude_json(&sandbox).exists());
+}

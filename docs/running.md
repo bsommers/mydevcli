@@ -13,6 +13,8 @@ not on macOS.
 | `mcli` | `agent start` | `--foreground`, `--json` |
 | `mcli` | `agent stop`, `agent status` | `--json` |
 | `mcli` | `bootstrap` | `--dry-run`, `--surface git\|claude-code` (default: git and each assistant present), `--json` |
+| `mcli` | `pattern inject <id>` | `--param name=value`, `--target-dir`, `--dry-run`, `--force`, `--json` |
+| `mcli` | `mcp serve` | `--admin`, `--home`; stdio only, see below |
 | `mcli` | `uninstall` | `--dry-run`, `--json` |
 | `mcli` | `doctor`, `stats`, `telemetry off` | `--json` |
 | `mcli` | `telemetry show` | `--last` (20), `--json` |
@@ -28,7 +30,7 @@ succeeds if it is already running; `--foreground` keeps it in the terminal. `mcl
 exits 3 with a hint when it is not running.
 
 It listens only on `<mcli home>/run/mcli.sock` (mode 0600), for the same user, and serves
-`POST /v1/hooks/evaluate` and `GET /v1/system/plumbing`. No rules exist yet, so every valid
+`POST /v1/hooks/evaluate` and `GET /v1/system/plumbing`, among others (`contracts/openapi/`). No rules exist yet, so every valid
 request gets `allow`.
 
 ## Hooks
@@ -39,6 +41,17 @@ merge commit and push. A hook starts the agent if needed; if it still cannot get
 warns or blocks according to `<mcli home>/policy-fallback.json` (default: warn). Only Claude Code
 and git are wired, and Claude Code has not been tested live. `--no-verify`, `disableAllHooks` or
 a repository's own `core.hooksPath` get round them ([plan 04](../plans/04-shims-bootstrap.md)).
+
+## MCP server
+
+`mcli mcp serve` speaks MCP on stdin and stdout. `mcli bootstrap` registers it as the user-scope
+server `mcli` in Claude Code's `.claude.json` (a server of yours with that name is kept), and
+`mcli uninstall` removes it. It offers `list_patterns`, `inject_pattern` and `explain_finding`,
+and writes only inside the repository it was started in or a root the client declares, never over
+a file that differs. `--admin` adds `mcli_admin_config_explain` and `mcli_admin_config_set`,
+which can only make a rule stricter; add it to the registered arguments yourself (bootstrap then
+treats the entry as yours). Upstream (proxied) servers are built but none can be configured yet.
+There is no HTTP transport ([plan 09](../plans/09-mcp.md)).
 
 ## Telemetry
 
@@ -59,7 +72,7 @@ yet), so the `telemetry` health component reports `degraded`.
 |---|---|---|
 | `MCLI_HOME` | state directory, absolute path | `$HOME/.mcli` |
 | `MCLI_LOG` | `mcli` log filter on stderr, e.g. `debug` | `warn` |
-| `CLAUDE_CONFIG_DIR` | where `bootstrap` finds Claude Code settings | `$HOME/.claude` |
+| `CLAUDE_CONFIG_DIR` | where `bootstrap` finds Claude Code `settings.json` and `.claude.json` | `$HOME/.claude`, `$HOME/.claude.json` |
 
 ## Exit codes
 

@@ -86,10 +86,37 @@
     },
     "/v1/patterns/inject": {
       "post": {
-        "summary": "Scaffold a pattern",
+        "summary": "Scaffold a pattern into a repository. target_dir is absolute; parameter values are strings",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Planned, or written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternInjectResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No installed pack has the pattern",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A file differs from the pattern; nothing was written. The API cannot overwrite it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request",
@@ -138,6 +165,238 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PatternInjectRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/patterns/injected": {
+      "post": {
+        "summary": "Record an injection the command line made itself (stays local)",
+        "responses": {
+          "200": {
+            "description": "Queued; `degraded` names what is being lost"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong peer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Too large (default 8 MiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Starting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "workspace_root",
+                  "surface",
+                  "pattern_id",
+                  "concepts",
+                  "lock_digest",
+                  "files"
+                ],
+                "properties": {
+                  "workspace_root": {
+                    "type": "string"
+                  },
+                  "surface": {
+                    "type": "string"
+                  },
+                  "pattern_id": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "concepts": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lock_digest": {
+                    "type": "string"
+                  },
+                  "files": {
+                    "type": "array",
+                    "maxItems": 1024,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "blob"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "blob": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/mcp/events": {
+      "post": {
+        "summary": "Record a proxied MCP tool call, or a withheld tool: server and tool names, never arguments",
+        "responses": {
+          "200": {
+            "description": "Queued; `degraded` names what is being lost"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong peer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Too large (default 8 MiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Starting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "workspace_root",
+                  "surface",
+                  "pattern_id",
+                  "concepts",
+                  "lock_digest",
+                  "files"
+                ],
+                "properties": {
+                  "workspace_root": {
+                    "type": "string"
+                  },
+                  "surface": {
+                    "type": "string"
+                  },
+                  "pattern_id": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "concepts": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lock_digest": {
+                    "type": "string"
+                  },
+                  "files": {
+                    "type": "array",
+                    "maxItems": 1024,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "blob"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "blob": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -818,6 +1077,69 @@
           },
           "dry_run": {
             "type": "boolean"
+          }
+        }
+      },
+      "PatternInjectResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pattern_id",
+          "version",
+          "dry_run",
+          "applied",
+          "files",
+          "degraded"
+        ],
+        "properties": {
+          "pattern_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "applied": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "action",
+                "sha256"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Relative to the workspace root"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "create",
+                    "unchanged",
+                    "conflict",
+                    "overwrite"
+                  ]
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          },
+          "degraded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

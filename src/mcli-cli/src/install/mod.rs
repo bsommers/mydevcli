@@ -19,6 +19,8 @@ use sha2::{Digest, Sha256};
 pub enum Surface {
     Git,
     ClaudeCode,
+    /// Claude Code's user-scope MCP servers; chosen with `claude-code`.
+    ClaudeCodeMcp,
 }
 
 impl Surface {
@@ -39,6 +41,8 @@ pub struct Account {
     pub exe: PathBuf,
     pub gitconfig: PathBuf,
     pub claude_dir: PathBuf,
+    /// Where Claude Code keeps user-scope MCP servers.
+    pub claude_json: PathBuf,
 }
 
 impl Account {
@@ -64,6 +68,9 @@ impl Account {
             exe,
             gitconfig,
             claude_dir: set("CLAUDE_CONFIG_DIR").unwrap_or_else(|| user.join(".claude")),
+            claude_json: set("CLAUDE_CONFIG_DIR")
+                .unwrap_or_else(|| user.clone())
+                .join(".claude.json"),
         })
     }
 
@@ -309,6 +316,13 @@ pub fn bootstrap(
         .contains(&Surface::ClaudeCode)
         .then(|| claude_code::plan(account, fallback::load(home).can_fail_closed()))
         .transpose()?;
+    // `None` with Claude Code chosen: they have a server of their own by our name.
+    let mcp = chosen
+        .contains(&Surface::ClaudeCode)
+        .then(|| claude_code::plan_mcp(account))
+        .transpose()?;
+    let kept = matches!(mcp, Some(None));
+    let mcp = mcp.flatten();
     let git = chosen
         .contains(&Surface::Git)
         .then(|| git::plan(account, &state))
@@ -316,6 +330,7 @@ pub fn bootstrap(
 
     for path in claude
         .iter()
+        .chain(&mcp)
         .map(|c| &c.path)
         .chain(git.iter().map(|_| &account.gitconfig))
     {
@@ -325,7 +340,12 @@ pub fn bootstrap(
     if dry_run {
         let mut out = String::new();
         let git_paths = git.iter().flat_map(|g| g.paths(account));
-        for path in claude.iter().map(|c| c.path.clone()).chain(git_paths) {
+        for path in claude
+            .iter()
+            .chain(&mcp)
+            .map(|c| c.path.clone())
+            .chain(git_paths)
+        {
             out.push_str(&format!("would write {}\n", path.display()));
         }
         return Ok(out);
@@ -343,7 +363,7 @@ pub fn bootstrap(
             state.apply(home, &change)?;
         }
     }
-    if let Some(change) = &claude {
+    for change in claude.iter().chain(&mcp) {
         state.apply(home, change)?;
     }
     // Last, so git never points at a directory that is not ready.
@@ -356,11 +376,18 @@ pub fn bootstrap(
         .iter()
         .map(|s| match s {
             Surface::Git => "git",
-            Surface::ClaudeCode => "claude-code",
+            Surface::ClaudeCode | Surface::ClaudeCodeMcp => "claude-code",
         })
         .collect();
+    let note = match kept {
+        true => format!(
+            "kept your MCP server named mcli in {}; ours is not registered\n",
+            account.claude_json.display()
+        ),
+        false => String::new(),
+    };
     Ok(format!(
-        "installed: {}\ncheck it with: mcli doctor\n",
+        "installed: {}\n{note}check it with: mcli doctor\n",
         names.join(", ")
     ))
 }
@@ -406,6 +433,7 @@ pub fn uninstall(account: &Account, dry_run: bool) -> Result<String, McliError> 
             match file.surface {
                 Surface::Git => git::unset(path, state.file_hooks_path.as_deref(), home)?,
                 Surface::ClaudeCode => claude_code::strip(path)?,
+                Surface::ClaudeCodeMcp => claude_code::strip_mcp(path)?,
             }
             out.push_str(&format!("kept your later changes to {}\n", path.display()));
         }

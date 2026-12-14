@@ -8,6 +8,7 @@ pub mod fallback;
 pub mod lifecycle;
 pub mod lineage;
 pub mod paths;
+mod patterns;
 mod record;
 pub mod rules;
 pub mod server;

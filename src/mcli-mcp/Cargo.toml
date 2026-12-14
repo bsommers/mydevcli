@@ -1,0 +1,61 @@
+[package]
+name = "mcli-mcp"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# Only used to tune the HTTP client rmcp sends with; TLS comes from rmcp's `reqwest`.
+reqwest = { version = "0.13", default-features = false }
+mcli-agent = { path = "../mcli-agent" }
+mcli-config = { path = "../mcli-config" }
+mcli-contracts = { path = "../mcli-contracts" }
+mcli-core = { path = "../mcli-core" }
+mcli-domain = { path = "../mcli-domain" }
+mcli-inject = { path = "../mcli-inject" }
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
+rmcp = { version = "3.13", default-features = false, features = [
+    "client",
+    "reqwest",
+    "server",
+    "transport-child-process",
+    "transport-io",
+    "transport-streamable-http-client-reqwest",
+] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+mcli-packs = { path = "../mcli-packs" }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+mcli-mocks = { path = "../mcli-mocks" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+
+[[test]]
+name = "mcp_upstream_faults"
+path = "../../tests/torture/mcp_upstream_faults.rs"
+
+[[test]]
+name = "mcp_tool_digest"
+path = "../../tests/security/mcp_tool_digest.rs"
+
+[[test]]
+name = "mcp_unapproved"
+path = "../../tests/security/mcp_unapproved.rs"
+
+[[test]]
+name = "mcp_server"
+path = "../../tests/integration/mcp_server.rs"
+
+[[test]]
+name = "mcp_reload"
+path = "../../tests/integration/mcp_reload.rs"
+
+[[test]]
+name = "mcp_workspace"
+path = "../../tests/security/mcp_workspace.rs"

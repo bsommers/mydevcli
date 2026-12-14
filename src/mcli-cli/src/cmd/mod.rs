@@ -4,10 +4,12 @@ pub(crate) mod agent;
 mod config;
 mod doctor;
 mod lineage;
+mod mcp;
 mod ontology;
 mod pack;
 mod patch;
 mod paths;
+mod pattern;
 mod stats;
 mod sync;
 mod telemetry;
@@ -131,6 +133,16 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Scaffold files from the patterns of installed packs
+    Pattern {
+        #[command(subcommand)]
+        action: pattern::Action,
+    },
+    /// Offer patterns and approved tools to AI assistants over MCP
+    Mcp {
+        #[command(subcommand)]
+        action: mcp::Action,
+    },
     /// Apply a patch a hook offered
     Patch {
         #[command(subcommand)]
@@ -196,6 +208,8 @@ impl Command {
             Command::Pack { action } => pack::run(env, action),
             Command::Init { stack, json } => sync::init(&stack, json),
             Command::Patch { action } => patch::run(env, action),
+            Command::Mcp { action } => done(mcp::run(env, action)?),
+            Command::Pattern { action } => done(pattern::run(env, action)?),
             Command::Config { action } => done(config::run(env, action)?),
             Command::Lineage { target, json } => done(lineage::run(env, &target, json)?),
         }

@@ -10,7 +10,7 @@ use mcli_core::{Decision, Mode};
 use mcli_domain::policy::PolicySnapshot;
 use mcli_telemetry::{blob_id, FileRef, RawEvent};
 
-use crate::lineage::CommitRecord;
+use crate::lineage::{CommitFile, CommitRecord, InjectionRecord, McpEvent, McpRecord};
 
 /// Files of one event; a longer list is cut by the scrubber.
 const MAX_FILES: usize = 32;
@@ -34,6 +34,7 @@ fn blank(event_type: EventType, surface: &str, root: &str, concepts: Vec<String>
         decision: Decision::Allow,
         rule_ids: Vec::new(),
         pattern_id: None,
+        tool: None,
         concepts,
         domain_tags: Vec::new(),
         lock_digest: None,
@@ -140,6 +141,66 @@ pub(crate) fn committed(record: &CommitRecord, snapshot: &PolicySnapshot) -> Vec
         event
     };
     record.files.chunks(MAX_FILES).map(event).collect()
+}
+
+/// A pattern written into a workspace, as one event for every [`MAX_FILES`].
+pub(crate) fn injected(record: &InjectionRecord, snapshot: &PolicySnapshot) -> Vec<RawEvent> {
+    let mut concepts = Registry::builtin()
+        .bound(BindingKind::EventType, "pattern.injected")
+        .to_vec();
+    concepts.extend(record.concepts.iter().cloned());
+    let event = |files: &[CommitFile]| {
+        let mut event = blank(
+            EventType::PatternInjected,
+            &record.surface,
+            &record.workspace_root,
+            concepts.clone(),
+        );
+        event.pattern_id = Some(record.pattern_id.clone());
+        event.lock_digest = Some(record.lock_digest.clone());
+        event.config_revision.clone_from(&snapshot.revision);
+        event
+            .ontology_revision
+            .clone_from(&snapshot.ontology_revision);
+        event.files = files
+            .iter()
+            .map(|file| FileRef {
+                blob: file.blob.clone(),
+                path: Some(file.path.clone()),
+                from: file.from.clone(),
+                written: true,
+            })
+            .collect();
+        event
+    };
+    // An injection that only wrote the lock is still recorded.
+    match record.files.is_empty() {
+        true => vec![event(&[])],
+        false => record.files.chunks(MAX_FILES).map(event).collect(),
+    }
+}
+
+/// A proxied MCP tool that was called, or withheld.
+pub(crate) fn proxied(record: &McpRecord, snapshot: &PolicySnapshot) -> RawEvent {
+    let (event_type, name) = match record.event {
+        McpEvent::Invoked => (EventType::McpToolInvoked, "mcp.tool_invoked"),
+        McpEvent::Withheld => (EventType::McpToolWithheld, "mcp.tool_withheld"),
+    };
+    let concepts = Registry::builtin()
+        .bound(BindingKind::EventType, name)
+        .to_vec();
+    let mut event = blank(
+        event_type,
+        &record.surface,
+        &record.workspace_root,
+        concepts,
+    );
+    event.tool = Some((record.server.clone(), record.tool.clone()));
+    event.config_revision.clone_from(&snapshot.revision);
+    event
+        .ontology_revision
+        .clone_from(&snapshot.ontology_revision);
+    event
 }
 
 /// Add what was decided. Only rules of the loaded policy are named: an

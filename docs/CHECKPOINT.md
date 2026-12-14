@@ -1,34 +1,37 @@
-# Checkpoint (handoff to another agent, 2026-12-13)
+# Checkpoint (2026-12-14)
 
 ## State
 
-- Current branch `feat/config-reload`, cut from `feat/lineage` (`08f6c63`, pushed). It holds
-  plan 08 (config and hot reload), built, committed and pushed (owner: "commit and push it").
-- Stack: `main` (`1d55386`) ← `feat/packs-engine-ontology` (`20f15b8`) ← `feat/lineage` ←
-  `feat/config-reload`. No pull requests.
-- Full gate `scripts/verify.sh` on this working tree: **70/70 PASS**.
-- `.claude/` stays untracked; never `git add` it. Its two `worktrees/agent-*` are redundant copies.
+- Current branch `feat/mcp`, cut from `feat/config-reload` (`e61e7de`, pushed). It holds plan 09
+  (MCP), built, committed and pushed (owner: "commit and push it").
+- Stack: `main` (`1d55386`) <- `feat/packs-engine-ontology` <- `feat/lineage` <-
+  `feat/config-reload` <- `feat/mcp`. No pull requests.
+- Full gate `scripts/verify.sh` on this tree: **83/83 PASS**. One earlier run under heavy load
+  failed `integration:packs_cli` with "evaluator `treesitter` is unavailable" (most likely the
+  50 ms deadline in a debug build); 60 reruns and the next gate passed.
+- `.claude/` stays untracked; never `git add` it.
 - No agents or background jobs running.
 
 ## Session request (verbatim)
 
-"Check out feat/lineage, read docs/CHECKPOINT.md and continue."
-
-No next task had been chosen; this session picked plan 08 as next on the critical path.
+"resume from checkpoint", then "commit and push it"
 
 ## Next step
 
-The critical path is plan 09 (MCP). No pull requests have been opened; ask before opening one.
+No next task chosen. After plan 09, the critical path in `plans/README.md` ends;
+remaining core plans are 10, 24 and 25. Plan 09 code has had no independent security review.
 
 ## Waiting on owner
 
 1. Further commits and pushes: approvals cover only work already pushed.
-2. Plan 08 text let a local file loosen non-security rules. Built tighten-only instead (G3 and the
+2. How signed org config is distributed. Without it no upstream MCP server is approved, so the
+   proxy runs only in tests; there is also no keychain adapter for tokens.
+3. Plan 08 text let a local file loosen non-security rules. Built tighten-only instead (G3 and the
    IF-06 contract). Confirm, or ask for the looser form.
-3. The bypass reason is required but neither recorded nor sent (G5). Should it be kept locally?
-4. Lineage retention: nothing calls `prune`. Suggested: 90 days, `lineage.retention_days`.
-5. Lineage export has the shape of the envelope's `provenance` member. Suggested: own schema.
-6. GSD onboarding: answered "recommend no, `plans/` is the contract"; no reply.
+4. The bypass reason is required but neither recorded nor sent (G5). Should it be kept locally?
+5. Lineage retention: nothing calls `prune`. Suggested: 90 days, `lineage.retention_days`.
+6. Lineage export has the shape of the envelope's `provenance` member. Suggested: own schema.
+7. GSD onboarding: answered "recommend no, `plans/` is the contract"; no reply.
 
 ## Lessons from plan 08
 
@@ -39,7 +42,7 @@ The critical path is plan 09 (MCP). No pull requests have been opened; ask befor
 
 ## Where to look
 
-- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (08 is the latest).
+- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (09 is the latest).
 - Plan 08: `src/mcli-config`, `src/mcli-agent/src/settings.rs`, `src/mcli-cli/src/cmd/config.rs`.
 - Lineage: `src/mcli-lineage`, `src/mcli-agent/src/lineage.rs`, `src/mcli-cli/src/cmd/lineage.rs`.
 - Existing installs need `mcli bootstrap` again to get the `post-commit` shim.
@@ -57,7 +60,7 @@ tree (exclude `target`, `.venv`, `.claude`) to `~/wt/mydevcli-<label>`,
 
 Not rechecked against the latest code:
 
-- Not wired: per-workspace targeting, approved MCP server list (no org config yet), shadow hits not
+- Not wired: per-workspace targeting, approved MCP server list in hook rules (no org config yet), shadow hits not
   recorded, one patch per response.
 - 06-TC-11 gate not in `validate-pack` (no golden-set format: needs a contract decision).
 - No `sync --update`, so exact pins in the home lock never move.
