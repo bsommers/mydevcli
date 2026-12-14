@@ -10,6 +10,7 @@ use mcli_core::{ErrorCode, McliError, McliHome};
 use serde_json::Value;
 
 use crate::lineage::CommitRecord;
+use crate::server::BYPASS_HEADER;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_REPLY: u64 = 1024 * 1024;
@@ -45,8 +46,28 @@ pub enum Failure {
 /// `POST /v1/hooks/evaluate`. Blocking, with no async runtime.
 pub fn evaluate(home: &McliHome, request: &HookEvalRequest) -> Result<HookEvalResponse, Failure> {
     let body = serde_json::to_vec(request).map_err(|e| Failure::Refused(e.to_string()))?;
-    let answer = post(home, "/v1/hooks/evaluate", &body)?;
-    serde_json::from_str(&answer).map_err(|_| Failure::Refused("unreadable verdict".into()))
+    verdict(&post(home, "/v1/hooks/evaluate", &body)?)
+}
+
+/// As `evaluate`, asking for bypassable rules to only record.
+pub fn evaluate_bypassing(
+    home: &McliHome,
+    request: &HookEvalRequest,
+) -> Result<HookEvalResponse, Failure> {
+    let body = serde_json::to_vec(request).map_err(|e| Failure::Refused(e.to_string()))?;
+    let extra = format!("{BYPASS_HEADER}: 1\r\n");
+    verdict(&send(home, "POST", "/v1/hooks/evaluate", &extra, &body)?)
+}
+
+fn verdict(answer: &str) -> Result<HookEvalResponse, Failure> {
+    serde_json::from_str(answer).map_err(|_| Failure::Refused("unreadable verdict".into()))
+}
+
+/// `GET /v1/config`, and `PUT` or `DELETE /v1/config/local/{key}`. `target` is
+/// the path and query, already encoded.
+pub fn config(home: &McliHome, method: &str, target: &str, body: &[u8]) -> Result<Value, Failure> {
+    let answer = send(home, method, target, "", body)?;
+    serde_json::from_str(&answer).map_err(|_| Failure::Refused("unreadable answer".into()))
 }
 
 /// `POST /v1/commits`. Returns what the daemon could not record.
@@ -63,13 +84,23 @@ pub fn record_commit(home: &McliHome, record: &CommitRecord) -> Result<Vec<Strin
 
 /// The body of a 200 answer.
 fn post(home: &McliHome, path: &str, body: &[u8]) -> Result<String, Failure> {
+    send(home, "POST", path, "", body)
+}
+
+fn send(
+    home: &McliHome,
+    method: &str,
+    path: &str,
+    extra: &str,
+    body: &[u8],
+) -> Result<String, Failure> {
     let down = |e: std::io::Error| Failure::Unreachable(e.to_string());
     let mut socket = connect(home).map_err(down)?;
     socket.set_read_timeout(Some(TIMEOUT)).map_err(down)?;
     socket.set_write_timeout(Some(TIMEOUT)).map_err(down)?;
     let head = format!(
-        "POST {path} HTTP/1.1\r\nHost: mcli\r\nContent-Type: application/json\r\n\
-         Content-Length: {}\r\nConnection: close\r\n\r\n",
+        "{method} {path} HTTP/1.1\r\nHost: mcli\r\nContent-Type: application/json\r\n\
+         {extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     // A refusal can arrive before the whole body is taken, so read regardless.

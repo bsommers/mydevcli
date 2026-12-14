@@ -253,9 +253,18 @@ impl EvaluatorHost {
 
     /// As `evaluate`, against a deadline the caller started earlier.
     pub fn evaluate_by(&self, req: HookEvalRequest, deadline: Instant) -> HookEvalResponse {
+        self.evaluate_on(req, self.snapshot(), deadline)
+    }
+
+    /// As `evaluate_by`, against rules made for this one request.
+    pub fn evaluate_on(
+        &self,
+        req: HookEvalRequest,
+        snapshot: Arc<PolicySnapshot>,
+        deadline: Instant,
+    ) -> HookEvalResponse {
         let request_id = req.request_id.clone();
         let trigger = req.trigger;
-        let snapshot = self.snapshot();
         let outcomes = self.run(Arc::new(req), &snapshot, deadline);
 
         let mut findings = Vec::new();

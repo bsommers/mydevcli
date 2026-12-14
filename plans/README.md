@@ -41,7 +41,7 @@ produces the first baseline; until then every latency figure here is a target.
 | [05-observability](05-observability.md) | events, scrubber, WAL, OTLP, stats | 03 | core | Q1 | built, gaps in plan |
 | [06-rule-engine](06-rule-engine.md) | Tree-sitter and Wasm rules, patches, modes | 03, 05 | core | Q1-Q2 | built, gaps in plan |
 | [07-packs-and-lock](07-packs-and-lock.md) | signed packs, composition, `mcli.lock` | 06 | core | Q2 | built, gaps in plan |
-| [08-config-hot-reload](08-config-hot-reload.md) | layered config, live reload, `mcli config` | 04, 07 | core | Q2 | planned |
+| [08-config-hot-reload](08-config-hot-reload.md) | layered config, live reload, `mcli config` | 04, 07 | core | Q2 | built, gaps in plan |
 | [09-mcp](09-mcp.md) | `mcli mcp serve`, injection, MCP proxy | 07, 08 | core | Q2 | planned |
 | [10-capability-registry](10-capability-registry.md) | manifests, lifecycle, discovery | 09 | core | Q2 | planned |
 | [11-ea-mediation](11-ea-mediation.md) | EA provider interface, Git ADR, LeanIX | 10 | optional | Q2-Q3 | planned |

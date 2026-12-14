@@ -46,6 +46,9 @@ fn event(env: &dyn Env, name: &str) -> Option<Event> {
     }
 }
 
+/// Non-empty asks a git hook to only record what bypassable rules find.
+const BYPASS: &str = "MCLI_BYPASS_REASON";
+
 /// `--home` outranks the environment, so an installed hook cannot be redirected.
 struct Pinned<'a>(Option<&'a Path>, &'a dyn Env);
 
@@ -112,7 +115,8 @@ fn assistant(env: &dyn Env, home: &McliHome, adapter: &dyn AssistantAdapter) -> 
                 written_in = Some(request.workspace_root.clone());
             }
             let action = action(home, Path::new(&request.workspace_root));
-            ask(home, &request).unwrap_or_else(|why| unchecked(action, &describe_failure(why)))
+            ask(home, &request, false)
+                .unwrap_or_else(|why| unchecked(action, &describe_failure(why)))
         }
         Err(AdapterError(why)) => {
             let cwd = std::env::current_dir().unwrap_or_default();
@@ -160,7 +164,10 @@ fn git_hook(env: &dyn Env, home: &McliHome, trigger: Trigger, args: &[String]) -
         _ => git::staged(&root),
     };
     let response = match changes {
-        Ok(changes) => check(home, trigger, &root, action, changes),
+        Ok(changes) => {
+            let bypass = env.var(BYPASS).is_some_and(|reason| !reason.is_empty());
+            check(home, trigger, &root, action, changes, bypass)
+        }
         Err(AdapterError(why)) => unchecked(action, &why),
     };
     let note = keep_patch(env, home, &root.to_string_lossy(), &response);
@@ -226,6 +233,7 @@ fn check(
     root: &Path,
     action: FailAction,
     changes: git::Changes,
+    bypass: bool,
 ) -> HookEvalResponse {
     let (request_id, trace_id) = ids();
     let mut request = HookEvalRequest {
@@ -244,7 +252,7 @@ fn check(
         },
     };
     let mut missed = changes.unsendable;
-    let mut answer = ask(home, &request);
+    let mut answer = ask(home, &request, bypass);
     // The agent refuses a whole request for one symlink that leaves the repo.
     // Check the rest, and treat the symlinks as unchecked.
     if matches!(answer, Err(Failure::Refused(_))) && !changes.symlinks.is_empty() {
@@ -254,7 +262,7 @@ fn check(
             .partition(|f| changes.symlinks.contains(&f.path));
         missed.extend(links.into_iter().map(|f| f.path));
         request.payload = Payload::Git { staged: rest };
-        answer = ask(home, &request);
+        answer = ask(home, &request, bypass);
     }
     let mut response = answer.unwrap_or_else(|why| unchecked(action, &describe_failure(why)));
     if !missed.is_empty() {
@@ -264,17 +272,25 @@ fn check(
 }
 
 /// One evaluation, starting the daemon if nothing answers.
-fn ask(home: &McliHome, request: &HookEvalRequest) -> Result<HookEvalResponse, Failure> {
-    match client::evaluate(home, request) {
+fn ask(
+    home: &McliHome,
+    request: &HookEvalRequest,
+    bypass: bool,
+) -> Result<HookEvalResponse, Failure> {
+    let evaluate = match bypass {
+        true => client::evaluate_bypassing,
+        false => client::evaluate,
+    };
+    match evaluate(home, request) {
         Err(Failure::Unreachable(_)) => {
             start(home);
-            client::evaluate(home, request)
+            evaluate(home, request)
         }
         answer => answer,
     }
 }
 
-fn start(home: &McliHome) {
+pub(crate) fn start(home: &McliHome) {
     if UnixStream::connect(home.socket()).is_ok() {
         return;
     }
@@ -314,7 +330,7 @@ pub(crate) fn project_root(dir: &Path) -> PathBuf {
 
 /// What git itself calls the top of the worktree; a bare repository has none,
 /// and git runs its hooks in the git directory.
-fn worktree(cwd: &Path) -> PathBuf {
+pub(crate) fn worktree(cwd: &Path) -> PathBuf {
     let out = std::process::Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
         .current_dir(cwd)

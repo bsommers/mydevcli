@@ -2,31 +2,45 @@
 
 ## State
 
-- Branch `feat/lineage` at `f4637f2`, pushed. It holds plan 13 (lineage), built and wired.
-- It is stacked on `feat/packs-engine-ontology` (`20f15b8`, pushed). `main` is `1d55386`.
-- No pull requests. Merge or open the packs branch first, or stack the two PRs.
-- Full gate `scripts/verify.sh`: **63/63 PASS** on the committed code.
-- This checkpoint is committed and pushed on top of `f4637f2`. `.claude/` stays untracked; never `git add` it.
+- Current branch `feat/config-reload`, cut from `feat/lineage` (`08f6c63`, pushed). It holds
+  plan 08 (config and hot reload), built, committed and pushed (owner: "commit and push it").
+- Stack: `main` (`1d55386`) ← `feat/packs-engine-ontology` (`20f15b8`) ← `feat/lineage` ←
+  `feat/config-reload`. No pull requests.
+- Full gate `scripts/verify.sh` on this working tree: **70/70 PASS**.
+- `.claude/` stays untracked; never `git add` it. Its two `worktrees/agent-*` are redundant copies.
 - No agents or background jobs running.
-- `.claude/worktrees/agent-a6a09af1fe306486d` and `agent-a889e3a4bef12ab8b` are redundant copies of
-  work now committed; not removed.
+
+## Session request (verbatim)
+
+"Check out feat/lineage, read docs/CHECKPOINT.md and continue."
+
+No next task had been chosen; this session picked plan 08 as next on the critical path.
+
+## Next step
+
+The critical path is plan 09 (MCP). No pull requests have been opened; ask before opening one.
 
 ## Waiting on owner
 
-Nothing is in progress; no next task has been chosen.
+1. Further commits and pushes: approvals cover only work already pushed.
+2. Plan 08 text let a local file loosen non-security rules. Built tighten-only instead (G3 and the
+   IF-06 contract). Confirm, or ask for the looser form.
+3. The bypass reason is required but neither recorded nor sent (G5). Should it be kept locally?
+4. Lineage retention: nothing calls `prune`. Suggested: 90 days, `lineage.retention_days`.
+5. Lineage export has the shape of the envelope's `provenance` member. Suggested: own schema.
+6. GSD onboarding: answered "recommend no, `plans/` is the contract"; no reply.
 
-1. Lineage retention: nothing calls `prune`, so the store only grows. Suggested: 90 days,
-   `lineage.retention_days`.
-2. Lineage export has the shape of the envelope's `provenance` member. Suggested: keep it and give it
-   its own schema.
-3. GSD onboarding (asked "should we onboard this to GSD for tracking and build?"): answered
-   "recommend no, `plans/` is the contract"; no reply.
+## Lessons from plan 08
 
-Commit and push approvals given so far covered only the work already pushed. Ask again.
+- Never read untrusted YAML into a value tree: aliases expand it (`mcli_config::parse` uses
+  bounded visitors). `mcli-packs` `detect_workspace` still does, off the daemon path.
+- The contract's `wire_enum!` types turn unknown strings into a default; strict input needs its
+  own enums.
 
 ## Where to look
 
-- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (13 is the latest).
+- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (08 is the latest).
+- Plan 08: `src/mcli-config`, `src/mcli-agent/src/settings.rs`, `src/mcli-cli/src/cmd/config.rs`.
 - Lineage: `src/mcli-lineage`, `src/mcli-agent/src/lineage.rs`, `src/mcli-cli/src/cmd/lineage.rs`.
 - Existing installs need `mcli bootstrap` again to get the `post-commit` shim.
 - Integrator notes for plans 06 and 07: this file as of commit `f4637f2`.

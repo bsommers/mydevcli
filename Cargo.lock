@@ -978,6 +978,7 @@ dependencies = [
  "axum",
  "hyper",
  "hyper-util",
+ "mcli-config",
  "mcli-contracts",
  "mcli-core",
  "mcli-domain",
@@ -999,6 +1000,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "mcli-agent",
+ "mcli-config",
  "mcli-contracts",
  "mcli-core",
  "mcli-domain",
@@ -1014,6 +1016,21 @@ dependencies = [
  "tempfile",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "mcli-config"
+version = "0.1.0"
+dependencies = [
+ "mcli-contracts",
+ "mcli-core",
+ "mcli-domain",
+ "rustix",
+ "serde",
+ "serde_json",
+ "serde_norway",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

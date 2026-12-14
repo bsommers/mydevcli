@@ -60,3 +60,34 @@ Verify: `scripts/verify.sh`.
 ## Done when
 Editing a mode takes effect on the next hook without restart, and no repo or local input can
 loosen a security rule.
+
+## As built (2026-12-13)
+
+- `src/mcli-config`: `merge(base, layers)` over the pack snapshot, and the file handling.
+- **Differs from Contracts above:** repo and local layers may only tighten *every* rule field,
+  not just locked and security-class ones (G3, and `PUT /v1/config/local/{key}`). There is
+  therefore no `locked` list. Only a signed org document may loosen.
+- Local file `<home>/config.yaml`, read on every request, so an edit applies to the next hook.
+  There is no watcher thread. An invalid file keeps the last good one; a missing or empty file
+  changes nothing (`{}` clears it).
+- Repo file `.mcli.yaml`, applied per request to that repository only.
+- `mcli config get|explain|set --local|unset|apply -f|validate`; IF-06 `GET /v1/config`,
+  `PUT` and `DELETE /v1/config/local/{key}`.
+- `MCLI_BYPASS_REASON` on a git hook sends a header; bypassable rules only record, and
+  `hook.bypassed` names them.
+- Tests: TC-01 `tests/unit/config_merge.rs`, TC-02 `tests/security/config_repo.rs`, TC-03
+  `tests/security/config_bypass.rs`, TC-04 and 05 `tests/integration/config_reload.rs`, TC-06
+  `tests/stress/config_swap.rs`, TC-07 `tests/integration/config_files.rs`.
+
+Gaps:
+
+- No org configuration document is distributed, so the `Org` layer is only in `merge`.
+- TC-08 is not done: there is no socket path setting to change.
+- `.mcli.yaml` cannot choose packs; its `tags` are still read only by workspace detection.
+- The bypass reason is neither recorded nor sent. With the agent unreachable there is no bypass.
+- No `config` health component or metrics (G11).
+- A file rewritten in place and read halfway can apply if the half still parses.
+- The last good document is not kept across a restart: an unusable file then leaves only the
+  signed rules, marked `local-config`.
+- `detect_workspace` (`mcli-packs`) still reads `.mcli.yaml` into a value tree, so YAML aliases
+  can expand there. It is not on the daemon's hook path.

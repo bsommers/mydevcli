@@ -2,16 +2,16 @@
 //!
 //! Local files only (G1); `mcli sync` is what fetches.
 
-use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use mcli_contracts::{OnUnavailable, Severity};
 use mcli_core::{McliHome, Mode};
-use mcli_domain::host::EvaluatorHost;
 use mcli_domain::policy::{PolicySnapshot, RulePolicy};
 use mcli_engine::guard;
 use mcli_packs::{Active, LoadError, LoadOptions, SourcesConfig, Store, TrustRoot};
 use serde_json::{json, Value};
+
+use crate::settings::Settings;
 
 /// Trust roots and pack sources, in the mcli home and never in a repository.
 pub const SOURCES_FILE: &str = "mcli-sources.yaml";
@@ -117,7 +117,7 @@ fn mark_incomplete(snapshot: &mut PolicySnapshot) {
 /// was loaded cleanly before; with no such snapshot it is used, and marked.
 /// Returns the provenance of the rules when they change.
 pub fn refresh(
-    host: &EvaluatorHost,
+    settings: &Settings,
     home: &McliHome,
     now: SystemTime,
     clean: &mut bool,
@@ -138,16 +138,18 @@ pub fn refresh(
     } else {
         *clean = true;
     }
-    if *host.snapshot() == snapshot {
+    if *settings.base() == snapshot {
         return Vec::new();
     }
-    host.replace_snapshot(Arc::new(snapshot));
+    settings.set_base(snapshot);
     provenance
 }
 
 #[cfg(test)]
 mod tests {
-    use mcli_domain::host::HostLimits;
+    use std::sync::Arc;
+
+    use mcli_domain::host::{EvaluatorHost, HostLimits};
 
     use super::*;
 
@@ -165,12 +167,13 @@ mod tests {
         (dir, home)
     }
 
-    fn host() -> EvaluatorHost {
-        EvaluatorHost::new(
+    fn settings() -> Settings {
+        let host = EvaluatorHost::new(
             mcli_engine::evaluators(),
             Arc::new(PolicySnapshot::default()),
             HostLimits::default(),
-        )
+        );
+        Settings::new(Arc::new(host), None)
     }
 
     fn corrupt(home: &McliHome) {
@@ -190,20 +193,20 @@ mod tests {
     fn unreadable_state_at_start_is_marked() {
         let (_dir, home) = home();
         corrupt(&home);
-        let (host, mut clean) = (host(), false);
-        refresh(&host, &home, SystemTime::now(), &mut clean);
+        let (settings, mut clean) = (settings(), false);
+        refresh(&settings, &home, SystemTime::now(), &mut clean);
         assert!(!clean);
-        assert!(host.snapshot().rules.contains_key("mcli/packs-unavailable"));
+        assert!(settings.base().rules.contains_key("mcli/packs-unavailable"));
     }
 
     #[test]
     fn a_later_failure_keeps_the_rules_in_force() {
         let (_dir, home) = home();
-        let (host, mut clean) = (host(), false);
-        refresh(&host, &home, SystemTime::now(), &mut clean);
-        let before = host.snapshot();
+        let (settings, mut clean) = (settings(), false);
+        refresh(&settings, &home, SystemTime::now(), &mut clean);
+        let before = settings.base();
         corrupt(&home);
-        refresh(&host, &home, SystemTime::now(), &mut clean);
-        assert_eq!(host.snapshot(), before);
+        refresh(&settings, &home, SystemTime::now(), &mut clean);
+        assert_eq!(settings.base(), before);
     }
 }

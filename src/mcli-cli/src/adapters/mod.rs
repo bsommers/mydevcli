@@ -57,7 +57,7 @@ pub(crate) fn describe(response: &HookEvalResponse, note: Option<&str>) -> Strin
     let gaps: Vec<String> = response
         .degraded
         .iter()
-        .filter(|d| *d != "agent")
+        .filter(|d| !["agent", "bypassed", "local-config", "repo-config"].contains(&d.as_str()))
         .map(|d| clean(d))
         .collect();
     if !gaps.is_empty() {
@@ -66,6 +66,21 @@ pub(crate) fn describe(response: &HookEvalResponse, note: Option<&str>) -> Strin
             "unavailable, so not fully checked: {}",
             gaps.join(", ")
         );
+    }
+    for (mark, line) in [
+        (
+            "bypassed",
+            "MCLI_BYPASS_REASON: bypassable rules only recorded",
+        ),
+        (
+            "local-config",
+            "config.yaml is not usable; the last good one applies",
+        ),
+        ("repo-config", ".mcli.yaml is not usable and was ignored"),
+    ] {
+        if response.degraded.iter().any(|d| d == mark) {
+            let _ = writeln!(out, "{line}");
+        }
     }
     if let Some(patch) = &response.patch {
         // Before the diff, which may be long enough to be cut off.

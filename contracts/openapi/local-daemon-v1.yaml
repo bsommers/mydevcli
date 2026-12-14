@@ -70,7 +70,18 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "x-mcli-bypass",
+            "in": "header",
+            "required": false,
+            "description": "From a git hook run with MCLI_BYPASS_REASON: bypassable rules only record. Ignored for assistant triggers.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/v1/patterns/inject": {
@@ -349,12 +360,71 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": false,
+            "description": "Absolute repository root; adds its .mcli.yaml layer",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/v1/config/local/{key}": {
       "put": {
         "summary": "Set a local override; can only tighten",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong peer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Too large (default 8 MiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Starting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a local value",
         "responses": {
           "200": {
             "description": "OK"

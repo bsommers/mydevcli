@@ -7,22 +7,25 @@
 
 use std::collections::BTreeMap;
 use std::future::{poll_fn, Future};
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::{Body, HttpBody};
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path as UrlPath, Query, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use hyper::server::conn::http1;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
-use mcli_contracts::{ErrorBody, ErrorDetail, HealthReport, HealthStatus, HookEvalRequest, Kind};
+use mcli_contracts::{
+    ErrorBody, ErrorDetail, HealthReport, HealthStatus, HookEvalRequest, Kind, Trigger,
+};
 use mcli_core::{ErrorCode, McliError, McliHome};
 use mcli_domain::host::{EvaluatorHost, HostLimits};
 use mcli_telemetry::EventSink;
@@ -32,8 +35,13 @@ use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::timeout;
 
 use crate::auth::{self, PeerCredentials};
+use crate::settings::{Change, Settings};
 use crate::{lineage, paths, record};
 
+/// Set by a git hook run with `MCLI_BYPASS_REASON`. The reason stays on this machine.
+pub const BYPASS_HEADER: &str = "x-mcli-bypass";
+/// A configuration value.
+const MAX_SETTING: usize = 4 * 1024;
 pub const MAX_BODY: usize = mcli_contracts::MAX_DOCUMENT_BYTES;
 
 const MAX_CONNECTIONS: usize = 256;
@@ -92,6 +100,7 @@ struct Counters {
 
 struct App {
     host: Arc<EvaluatorHost>,
+    settings: Arc<Settings>,
     sink: Option<Arc<dyn EventSink>>,
     home: Option<McliHome>,
     max_body: usize,
@@ -216,7 +225,7 @@ pub async fn serve_observed(
     sink: Option<Arc<dyn EventSink>>,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<(), McliError> {
-    serve_daemon(listener, config, deadline, sink, None, shutdown).await
+    serve_daemon(listener, config, deadline, sink, None, None, shutdown).await
 }
 
 /// As `serve_observed`, answering lineage questions from the store in `home`.
@@ -225,6 +234,7 @@ pub async fn serve_daemon(
     config: ServerConfig,
     deadline: Duration,
     sink: Option<Arc<dyn EventSink>>,
+    settings: Option<Arc<Settings>>,
     home: Option<McliHome>,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<(), McliError> {
@@ -234,7 +244,10 @@ pub async fn serve_daemon(
         .map_err(|e| McliError::new(ErrorCode::Io, format!("server start: {e}")))?;
 
     let (phase, watched) = watch::channel(Phase::Running);
+    let settings =
+        settings.unwrap_or_else(|| Arc::new(Settings::new(Arc::clone(&config.host), None)));
     let app = Arc::new(App {
+        settings,
         host: config.host,
         sink,
         home,
@@ -374,6 +387,11 @@ fn router(app: Arc<App>) -> Router {
         .route("/v1/system/plumbing", get(plumbing))
         .route("/v1/commits", post(commit))
         .route("/v1/lineage/{*reference}", get(lineage_of))
+        .route("/v1/config", get(config))
+        .route(
+            "/v1/config/local/{*key}",
+            put(set_config).delete(unset_config),
+        )
         .fallback(|| async { error(StatusCode::NOT_FOUND, "not_found", "no such endpoint") })
         .method_not_allowed_fallback(|| async {
             error(
@@ -588,7 +606,7 @@ async fn commit(
 async fn lineage_of(
     State(app): State<Arc<App>>,
     Extension(activity): Extension<Arc<Activity>>,
-    Path(reference): Path<String>,
+    UrlPath(reference): UrlPath<String>,
 ) -> Response {
     let Some(home) = app.home.clone() else {
         return error(StatusCode::NOT_FOUND, "not_found", "no such endpoint");
@@ -630,6 +648,7 @@ async fn evaluate(
     if declared.is_some_and(|len| len > app.max_body) {
         return too_large();
     }
+    let bypass = request.headers().contains_key(BYPASS_HEADER);
     let received = receive(&app, request.into_body(), &activity);
     let (body, charge) = match timeout(BODY_TIMEOUT, received).await {
         Ok(Ok(received)) => received,
@@ -645,11 +664,11 @@ async fn evaluate(
     // From here on, queueing, decoding and path checks count against it.
     let deadline = Instant::now() + app.deadline;
     let _busy = activity.busy();
-    let (host, sink) = (app.host.clone(), app.sink.clone());
+    let (settings, sink) = (app.settings.clone(), app.sink.clone());
     // Decoding, path checks and evaluation all block.
     tokio::task::spawn_blocking(move || {
         let _charge = charge;
-        decide(&host, sink.as_deref(), &body, deadline)
+        decide(&settings, sink.as_deref(), &body, bypass, deadline)
     })
     .await
     .unwrap_or_else(|e| {
@@ -659,9 +678,10 @@ async fn evaluate(
 }
 
 fn decide(
-    host: &EvaluatorHost,
+    settings: &Settings,
     sink: Option<&dyn EventSink>,
     body: &[u8],
+    bypass: bool,
     deadline: Instant,
 ) -> Response {
     let started = Instant::now();
@@ -678,7 +698,34 @@ fn decide(
     }
     let (trigger, request_id) = (request.trigger, request.request_id.clone());
     let event = sink.map(|sink| (sink, record::seen(&request)));
-    let mut response = host.evaluate_by(request, deadline);
+    let host = settings.host();
+    noted(settings, sink);
+    let mut snapshot = host.snapshot();
+    let mut degraded = Vec::new();
+    if settings.error().is_some() {
+        degraded.push("local-config");
+    }
+    match mcli_config::file::repo(Path::new(&request.workspace_root)) {
+        Some(Ok(repo)) if !repo.doc.rules.is_empty() => {
+            snapshot = Arc::new(mcli_config::merge(&snapshot, &[repo]).snapshot);
+        }
+        Some(Err(_)) => degraded.push("repo-config"),
+        _ => {}
+    }
+    // For a person at a git hook; an assistant's own hooks cannot ask for it.
+    let mut bypassed = None;
+    if bypass && matches!(trigger, Trigger::PreCommit | Trigger::PrePush) {
+        let (without, rules) = mcli_config::bypass(&snapshot);
+        snapshot = Arc::new(without);
+        if !rules.is_empty() {
+            degraded.push("bypassed");
+        }
+        bypassed = Some(rules);
+    }
+    let mut response = host.evaluate_on(request, Arc::clone(&snapshot), deadline);
+    response
+        .degraded
+        .extend(degraded.into_iter().map(String::from));
     // Ids only: no paths or content (G5).
     tracing::info!(
         target: "mcli_agent::requests",
@@ -688,10 +735,14 @@ fn decide(
         "evaluated"
     );
     if let Some((sink, event)) = event {
+        if let Some(rules) = bypassed {
+            let base = record::concluded(event.clone(), &response, &snapshot, started.elapsed());
+            sink.emit(record::bypassed(&base, rules));
+        }
         sink.emit(record::concluded(
             event,
             &response,
-            &host.snapshot(),
+            &snapshot,
             started.elapsed(),
         ));
         // A lost record is never silent (G6).
@@ -707,6 +758,85 @@ fn decide(
         response.degraded.dedup();
     }
     Json(response).into_response()
+}
+
+/// Looks at the local file, and records a change however it was found.
+fn noted(settings: &Settings, sink: Option<&dyn EventSink>) {
+    settings.poll();
+    if let (Some(change), Some(sink)) = (settings.take_change(), sink) {
+        let applied = change == Change::Applied;
+        sink.emit(record::configured(applied, &settings.host().snapshot()));
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ConfigQuery {
+    workspace: Option<std::path::PathBuf>,
+}
+
+async fn config(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    Query(query): Query<ConfigQuery>,
+) -> Response {
+    let _busy = activity.busy();
+    let (settings, sink) = (app.settings.clone(), app.sink.clone());
+    tokio::task::spawn_blocking(move || {
+        noted(&settings, sink.as_deref());
+        let workspace = query.workspace.filter(|w| w.is_absolute());
+        Json(settings.effective(workspace.as_deref())).into_response()
+    })
+    .await
+    .unwrap_or_else(|_| internal())
+}
+
+async fn set_config(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    UrlPath(key): UrlPath<String>,
+    request: Request<Body>,
+) -> Response {
+    let _busy = activity.busy();
+    let read = axum::body::to_bytes(request.into_body(), MAX_SETTING);
+    let Ok(Ok(body)) = timeout(BODY_TIMEOUT, read).await else {
+        return too_large();
+    };
+    let value = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|mut v| v.get_mut("value").map(serde_json::Value::take));
+    match value {
+        Some(value) => edit(app, key, Some(value)).await,
+        None => error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "expected {\"value\": ...}",
+        ),
+    }
+}
+
+async fn unset_config(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    UrlPath(key): UrlPath<String>,
+) -> Response {
+    let _busy = activity.busy();
+    edit(app, key, None).await
+}
+
+async fn edit(app: Arc<App>, key: String, value: Option<serde_json::Value>) -> Response {
+    let (settings, sink) = (app.settings.clone(), app.sink.clone());
+    tokio::task::spawn_blocking(move || {
+        noted(&settings, sink.as_deref());
+        match settings.edit(&key, value) {
+            Ok(()) => {
+                noted(&settings, sink.as_deref());
+                Json(settings.effective(None)).into_response()
+            }
+            Err(why) => error(StatusCode::BAD_REQUEST, "invalid_request", &why),
+        }
+    })
+    .await
+    .unwrap_or_else(|_| internal())
 }
 
 async fn plumbing(

@@ -11,3 +11,4 @@ pub mod paths;
 mod record;
 pub mod rules;
 pub mod server;
+pub mod settings;

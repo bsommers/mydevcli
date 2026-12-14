@@ -1,6 +1,7 @@
 //! The command tree. Each plan adds its commands here.
 
 pub(crate) mod agent;
+mod config;
 mod doctor;
 mod lineage;
 mod ontology;
@@ -109,6 +110,11 @@ pub enum Command {
         #[command(subcommand)]
         action: pack::Action,
     },
+    /// See and tighten the rules in force
+    Config {
+        #[command(subcommand)]
+        action: config::Action,
+    },
     /// Explain how a file or commit came to be, from what mcli observed
     Lineage {
         /// A file, or a commit
@@ -190,6 +196,7 @@ impl Command {
             Command::Pack { action } => pack::run(env, action),
             Command::Init { stack, json } => sync::init(&stack, json),
             Command::Patch { action } => patch::run(env, action),
+            Command::Config { action } => done(config::run(env, action)?),
             Command::Lineage { target, json } => done(lineage::run(env, &target, json)?),
         }
     }

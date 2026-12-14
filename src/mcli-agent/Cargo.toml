@@ -9,6 +9,7 @@ license.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 hyper = { version = "1", default-features = false, features = ["server", "http1"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"] }
+mcli-config = { path = "../mcli-config" }
 mcli-contracts = { path = "../mcli-contracts" }
 mcli-core = { path = "../mcli-core" }
 mcli-domain = { path = "../mcli-domain" }
@@ -52,3 +53,15 @@ path = "../../tests/integration/lineage_events.rs"
 [[test]]
 name = "lineage_unavailable"
 path = "../../tests/torture/lineage_unavailable.rs"
+
+[[test]]
+name = "config_reload"
+path = "../../tests/integration/config_reload.rs"
+
+[[test]]
+name = "config_bypass"
+path = "../../tests/security/config_bypass.rs"
+
+[[test]]
+name = "config_swap"
+path = "../../tests/stress/config_swap.rs"

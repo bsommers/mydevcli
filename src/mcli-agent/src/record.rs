@@ -83,6 +83,34 @@ pub(crate) fn seen(request: &HookEvalRequest) -> RawEvent {
     event
 }
 
+/// The local configuration was taken up, or could not be.
+pub(crate) fn configured(applied: bool, snapshot: &PolicySnapshot) -> RawEvent {
+    let (event_type, name) = match applied {
+        true => (EventType::ConfigApplied, "config.applied"),
+        false => (EventType::ConfigRejected, "config.rejected"),
+    };
+    let concepts = Registry::builtin()
+        .bound(BindingKind::EventType, name)
+        .to_vec();
+    let mut event = blank(event_type, "mcli-agent", "", concepts);
+    event.config_revision.clone_from(&snapshot.revision);
+    event
+        .ontology_revision
+        .clone_from(&snapshot.ontology_revision);
+    event
+}
+
+/// A git hook run with a bypass, naming the rules that only recorded.
+pub(crate) fn bypassed(evaluated: &RawEvent, rules: Vec<String>) -> RawEvent {
+    let mut event = evaluated.clone();
+    event.event_type = EventType::HookBypassed;
+    event.concepts = Registry::builtin()
+        .bound(BindingKind::EventType, "hook.bypassed")
+        .to_vec();
+    event.rule_ids = rules;
+    event
+}
+
 /// A commit, as one event for every [`MAX_FILES`] files.
 pub(crate) fn committed(record: &CommitRecord, snapshot: &PolicySnapshot) -> Vec<RawEvent> {
     let concepts = Registry::builtin()

@@ -13,6 +13,7 @@ use crate::auth::SystemPeer;
 use crate::lifecycle::Instance;
 use crate::lineage::Feed;
 use crate::server::{serve_daemon, ServerConfig, MAX_BODY};
+use crate::settings::Settings;
 
 /// How soon a `mcli sync` takes effect.
 const RELOAD_EVERY: Duration = Duration::from_secs(5);
@@ -49,12 +50,12 @@ fn log_panics() {
 }
 
 /// Picks up what `mcli sync` activated, and lets packs go stale or expire.
-fn reload(host: Arc<EvaluatorHost>, home: McliHome, feed: Arc<Feed>, mut clean: bool) {
+fn reload(settings: Arc<Settings>, home: McliHome, feed: Arc<Feed>, mut clean: bool) {
     let spawned = std::thread::Builder::new()
         .name("mcli-reload".into())
         .spawn(move || loop {
             std::thread::sleep(RELOAD_EVERY);
-            for graph in crate::rules::refresh(&host, &home, SystemTime::now(), &mut clean) {
+            for graph in crate::rules::refresh(&settings, &home, SystemTime::now(), &mut clean) {
                 feed.graph(graph);
             }
         });
@@ -94,12 +95,18 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
             Arc::new(PolicySnapshot::default()),
             HostLimits::default(),
         ));
+        let settings = Arc::new(Settings::new(Arc::clone(&host), Some(home)));
         // Loaded and compiled before serving, so no hook sees an empty rule set.
         let mut clean = false;
-        for graph in crate::rules::refresh(&host, home, SystemTime::now(), &mut clean) {
+        for graph in crate::rules::refresh(&settings, home, SystemTime::now(), &mut clean) {
             feed.graph(graph);
         }
-        reload(Arc::clone(&host), home.clone(), Arc::clone(&feed), clean);
+        reload(
+            Arc::clone(&settings),
+            home.clone(),
+            Arc::clone(&feed),
+            clean,
+        );
         let config = ServerConfig {
             peers: Arc::new(SystemPeer),
             uid: rustix::process::geteuid().as_raw(),
@@ -113,6 +120,7 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
             config,
             deadline,
             sink,
+            Some(settings),
             Some(home.clone()),
             async move {
                 tokio::select! {
