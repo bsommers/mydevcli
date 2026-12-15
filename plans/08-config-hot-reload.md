@@ -81,7 +81,8 @@ loosen a security rule.
 
 Gaps:
 
-- No org configuration document is distributed, so the `Org` layer is only in `merge`.
+- No org configuration document is distributed, so the `Org` layer is only in `merge`. Design:
+  [ADR 0008](../docs/adr/0008-signed-org-config.md) (proposed).
 - TC-08 is not done: there is no socket path setting to change.
 - `.mcli.yaml` cannot choose packs; its `tags` are still read only by workspace detection.
 - The bypass reason is neither recorded nor sent. With the agent unreachable there is no bypass.

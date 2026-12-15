@@ -9,7 +9,7 @@
 
 ## Next step
 
-Ask the owner what to take next (see "Open after the fixes" and "Waiting on owner").
+Ask the owner to answer the ADR 0008 questions, then build it in parallel subagents (see its task list). Otherwise see "Open after the fixes" and "Waiting on owner").
 
 ## Authorizations
 
@@ -30,8 +30,8 @@ to `feat/mcp`, without a pull request. Nothing approves a further commit, push o
 ## Waiting on owner
 
 1. Further commits and pushes: approvals cover only work already pushed.
-2. How signed org config is distributed. Without it no upstream MCP server is approved, so the
-   proxy runs only in tests; there is also no keychain adapter for tokens.
+2. Signed org config: design drafted, uncommitted, in `docs/adr/0008-signed-org-config.md`
+   (proposed). Four questions at its end need an answer before building.
 3. Plan 08 text let a local file loosen non-security rules. Built tighten-only instead (G3 and the
    IF-06 contract). Confirm, or ask for the looser form.
 4. The bypass reason is required but neither recorded nor sent (G5). Should it be kept locally?
