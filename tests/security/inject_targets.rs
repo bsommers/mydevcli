@@ -62,6 +62,10 @@ fn configuration_paths_are_never_written() {
         ".devcontainer/devcontainer.json",
         ".mcp.json",
         ".MCLI.yaml",
+        "CLAUDE.md",
+        "Claude.Local.md",
+        "sub/agents.MD",
+        "Gemini.md",
         ".cur\u{17f}or/hooks.json",
     ] {
         let patterns: &[PatternSpec] = &[("golden/service", &[(path, "x")], None)];

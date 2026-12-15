@@ -2,7 +2,7 @@
 
 ## State
 
-- Branch `feat/mcp`: plan 09 (`0347623`) plus a follow-up commit of fixes, pushed. No pull requests.
+- Branch `feat/mcp`: plan 09 (`0347623`) plus follow-up commits of fixes, pushed. No pull requests.
 - Full gate `scripts/verify.sh` on the committed code: **89/89 PASS**.
 - `.claude/` stays untracked; never `git add` it.
 - No agents or background jobs running.
@@ -13,8 +13,8 @@ Ask the owner what to take next (see "Open after the fixes" and "Waiting on owne
 
 ## Authorizations
 
-The owner approved committing and pushing the fixes to `feat/mcp`, without a pull request. Nothing
-approves a further commit, push or PR.
+The owner approved committing and pushing the fixes and the refusal of assistant instruction files
+to `feat/mcp`, without a pull request. Nothing approves a further commit, push or PR.
 
 ## Dead ends and traps
 

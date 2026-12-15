@@ -74,13 +74,13 @@ Built: `mcli-inject` (shared by `mcli pattern inject`, `POST /v1/patterns/inject
   run is not evaluated.
 - **Parameters.** A value, or a default, must match the parameter's `pattern`; without one,
   `[A-Za-z0-9_.-]{1,64}`.
-- **Targets.** No rendered path or target is `.git`, `mcli.lock` or inside assistant, CI or
-  editor configuration (`.claude`, `.claude.json`, `.cursor`, `.gemini`, `.codex`, `.agent`,
-  `.agents`, `.opencode`, `.pi`, `.windsurf`, `.mcp.json`, `.vscode`, `.idea`, `.github`,
-  `.gitlab`, `.gitlab-ci.yml`, `.circleci`, `.husky`, `.githooks`, `.devcontainer`, `.envrc`,
-  `.mcli`, `.mcli.yaml`), in any case. A workspace root inside one is refused too, unless it is
-  a repository below it, such as a worktree. Instruction files (`CLAUDE.md`, `AGENTS.md`) are
-  not on the list.
+- **Targets.** No rendered path or target is `.git`, `mcli.lock`, an assistant instruction file
+  (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`) or inside assistant, CI or editor configuration
+  (`.claude`, `.claude.json`, `.cursor`, `.gemini`, `.codex`, `.agent`, `.agents`, `.opencode`,
+  `.pi`, `.windsurf`, `.mcp.json`, `.vscode`, `.idea`, `.github`, `.gitlab`, `.gitlab-ci.yml`,
+  `.circleci`, `.husky`, `.githooks`, `.devcontainer`, `.envrc`, `.mcli`, `.mcli.yaml`), in any
+  case. A workspace root inside one is refused too, unless it is a repository below it, such as
+  a worktree.
 - **No `force`** over MCP or the API; only the command line can replace a file that differs.
 - **Admin tools** (`--admin`): `mcli_admin_config_explain` and `mcli_admin_config_set`. `set`
   refuses anything less strict than the value now in force, including undoing a local

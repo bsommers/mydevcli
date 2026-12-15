@@ -54,7 +54,9 @@ Every injection, from MCP, the API or `mcli pattern inject` (with or without `--
 checked like an assistant's own file writes: if any file is not allowed, nothing is written.
 Parameter values must match the pattern's declared regular expression, else only letters, digits,
 `_`, `.` and `-` (up to 64). Nothing is written into assistant, CI or editor configuration such
-as `.claude`, `.github` or `.vscode` ([list](../plans/09-mcp.md#as-built)). `--admin` adds `mcli_admin_config_explain` and `mcli_admin_config_set`,
+as `.claude`, `.github` or `.vscode`, or to `CLAUDE.md`, `CLAUDE.local.md`,
+`AGENTS.md` or `GEMINI.md`
+([list](../plans/09-mcp.md#as-built)). `--admin` adds `mcli_admin_config_explain` and `mcli_admin_config_set`,
 which can only make a rule stricter; add it to the registered arguments yourself (bootstrap then
 treats the entry as yours). Upstream (proxied) servers are built but none can be configured yet.
 There is no HTTP transport ([plan 09](../plans/09-mcp.md)).

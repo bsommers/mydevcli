@@ -8,19 +8,24 @@ use crate::{invalid, io, InjectError};
 const MAX_PATH: usize = 1024;
 const MAX_NAME: usize = 255;
 
-/// Assistant, CI and editor configuration, and mcli's own: what is written there
-/// can run commands or loosen what checks them.
+/// Assistant, CI and editor configuration, assistant instructions, and mcli's own:
+/// what is written there can run commands, direct an assistant or loosen what
+/// checks them.
 const CONFIGURATION: &[&str] = &[
     ".agent",
     ".agents",
+    "agents.md",
     ".circleci",
     ".claude",
     ".claude.json",
+    "claude.local.md",
+    "claude.md",
     ".codex",
     ".cursor",
     ".devcontainer",
     ".envrc",
     ".gemini",
+    "gemini.md",
     ".githooks",
     ".github",
     ".gitlab",
