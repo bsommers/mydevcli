@@ -28,7 +28,8 @@ pub enum Transport {
         /// Absolute: nothing is looked up through `PATH` or a repository.
         command: PathBuf,
         args: Vec<String>,
-        /// `sha256:<hex>` of the command file, checked before each start.
+        /// `sha256:<hex>` of the command file, checked at each start. On Linux
+        /// the bytes checked are the bytes run.
         sha256: Option<String>,
     },
     /// Streamable HTTP: `https`, or `http` to loopback.
@@ -101,7 +102,8 @@ pub(super) fn parse_url(url: &str) -> Option<(reqwest::Url, bool)> {
     (secure && bare).then_some((url, loopback))
 }
 
-fn hex(bytes: &[u8]) -> String {
+/// `sha256:<hex>` of `bytes`.
+pub(super) fn digest(bytes: &[u8]) -> String {
     let hex: String = Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -111,7 +113,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The digest of a command file, as [`Transport::Stdio`] pins it.
 pub fn file_digest(path: &Path) -> std::io::Result<String> {
-    Ok(hex(&std::fs::read(path)?))
+    Ok(digest(&std::fs::read(path)?))
 }
 
 /// The digest of what a tool tells an assistant: its description and input
@@ -122,7 +124,7 @@ pub fn tool_digest(description: &str, input_schema: &Value) -> String {
     canonical.push(',');
     write_canonical(input_schema, &mut canonical);
     canonical.push(']');
-    hex(canonical.as_bytes())
+    digest(canonical.as_bytes())
 }
 
 /// JSON with object keys sorted, whatever map `serde_json` was built with.

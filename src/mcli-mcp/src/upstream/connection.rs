@@ -15,7 +15,8 @@ use rmcp::transport::{StreamableHttpClientTransport, TokioChildProcess};
 use rmcp::{ClientHandler, RoleClient, ServiceExt};
 use tokio::sync::{watch, Mutex};
 
-use super::approved::{self, file_digest, is_name, tool_digest, Transport};
+use super::approved::{self, is_name, tool_digest, Transport};
+use super::pinned::pinned_command;
 use super::{clipped, EventSink, Server, TokenSource, UpstreamError, Withheld, WithheldReason};
 
 /// The most a listing may take in one message, however small the output cap.
@@ -96,14 +97,16 @@ impl Connection {
                 args,
                 sha256,
             } => {
-                if let Some(pinned) = sha256 {
-                    let path = command.clone();
-                    let found = tokio::task::spawn_blocking(move || file_digest(&path)).await;
-                    if !matches!(found, Ok(Ok(found)) if found == *pinned) {
-                        return Err(start("the command does not match its pinned digest"));
+                let mut process = match sha256 {
+                    Some(pinned) => {
+                        let (path, pinned) = (command.clone(), pinned.clone());
+                        tokio::task::spawn_blocking(move || pinned_command(&path, &pinned))
+                            .await
+                            .unwrap_or(Err("the command could not be run"))
+                            .map_err(start)?
                     }
-                }
-                let mut process = tokio::process::Command::new(command);
+                    None => tokio::process::Command::new(command),
+                };
                 process.args(args).env_clear().kill_on_drop(true);
                 for name in INHERITED {
                     if let Some(value) = std::env::var_os(name) {

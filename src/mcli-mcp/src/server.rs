@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use mcli_agent::client;
 use mcli_agent::lineage::InjectionRecord;
+use mcli_agent::writes::{self, Judge};
 use mcli_core::McliHome;
 use mcli_inject::Action;
 use rmcp::model::{
@@ -160,7 +161,8 @@ fn local_tools() -> Vec<Tool> {
              them in mcli.lock. Files that differ are never overwritten.",
             json!({
                 "pattern_id": text,
-                "params": {"type": "object", "description": "Values named by list_patterns"},
+                "params": {"type": "object", "description": "Values named by list_patterns; \
+                    one with no pattern there takes [A-Za-z0-9_.-]{1,64}"},
                 "target_dir": {"type": "string", "description":
                     "Inside the workspace; its root if left out"},
                 "dry_run": {"type": "boolean", "description": "Only say what would change"},
@@ -281,16 +283,31 @@ impl Inner {
             refusal
                 .unwrap_or_else(|| "no workspace: start the server inside a repository".to_string())
         })?;
+        let mut degraded = loaded.degraded.clone();
+        let judge = Judge {
+            home: &self.home,
+            root: &plan.root,
+            surface,
+        };
+        let ask = |request: &_| writes::ask(&self.home, &*self.start_agent, request);
         let applied = match call.dry_run {
             true => None,
-            false => Some(plan.apply(false).map_err(|e| e.to_string())?),
+            false => Some(
+                plan.apply(false, |path, content| {
+                    judge.judge(path, content, ask, &mut degraded)
+                })
+                .map_err(|e| e.to_string())?,
+            ),
         };
-        let mut degraded = loaded.degraded.clone();
         if let Some(applied) = applied.as_ref().filter(|a| a.changed) {
             let record = InjectionRecord::new(&plan, applied, surface);
-            degraded.extend(events::deliver(&self.home, &self.start_agent, || {
+            for lost in events::deliver(&self.home, &self.start_agent, || {
                 client::record_injection(&self.home, &record)
-            }));
+            }) {
+                if !degraded.contains(&lost) {
+                    degraded.push(lost);
+                }
+            }
         }
         let files = applied.as_ref().map_or(&plan.files, |a| &a.files);
         Ok(json!({

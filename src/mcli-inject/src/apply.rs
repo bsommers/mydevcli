@@ -379,9 +379,15 @@ impl Plan {
     }
 
     /// Writes every file that differs and records the pattern in `mcli.lock`,
-    /// or changes nothing. A conflict is refused without `force`.
-    pub fn apply(&self, force: bool) -> Result<Applied, InjectError> {
-        self.apply_observed(force, |_| {})
+    /// or changes nothing. `judge` sees each file's path under the root and its
+    /// content first, and one refusal refuses all, with or without `force`. A
+    /// conflict is refused without `force`.
+    pub fn apply(
+        &self,
+        force: bool,
+        judge: impl FnMut(&str, &[u8]) -> Result<(), String>,
+    ) -> Result<Applied, InjectError> {
+        self.apply_observed(force, judge, |_| {})
     }
 
     /// `apply`, telling `before` each path just before it is put in place, so a
@@ -390,8 +396,15 @@ impl Plan {
     pub fn apply_observed(
         &self,
         force: bool,
+        mut judge: impl FnMut(&str, &[u8]) -> Result<(), String>,
         mut before: impl FnMut(&str),
     ) -> Result<Applied, InjectError> {
+        for (file, content) in self.files.iter().zip(&self.contents) {
+            judge(&file.path, content).map_err(|message| InjectError {
+                kind: ErrorKind::Denied,
+                message,
+            })?;
+        }
         let root = open_root(&self.root)?;
         // One injection at a time in a workspace; released when `root` closes.
         fs::flock(&root, FlockOperation::LockExclusive).map_err(|e| io("workspace", e))?;

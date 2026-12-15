@@ -392,6 +392,111 @@ fn the_mcp_server_is_registered_beside_theirs_and_removed_again() {
     assert_eq!(snapshot(&sandbox.home()), before);
 }
 
+const SECRET: &str = "sk-do-not-copy-me";
+
+fn with_secret() -> String {
+    THEIR_SERVERS.replace("their-server", SECRET)
+}
+
+/// Files under the mcli home that hold the secret.
+fn copies(sandbox: &Sandbox) -> Vec<std::path::PathBuf> {
+    snapshot(&sandbox.mcli_home())
+        .into_iter()
+        .filter(|(_, (bytes, _))| String::from_utf8_lossy(bytes).contains(SECRET))
+        .map(|(path, _)| path)
+        .collect()
+}
+
+#[test]
+fn no_copy_of_claude_json_is_kept() {
+    let sandbox = Sandbox::new();
+    write(&settings(&sandbox), THEIRS);
+    write(&claude_json(&sandbox), &with_secret());
+    let before = snapshot(&sandbox.home());
+    ok(&sandbox, &["bootstrap"]);
+    assert!(copies(&sandbox).is_empty(), "{:?}", copies(&sandbox));
+    let kept = std::fs::read_dir(sandbox.mcli_home().join("backups")).unwrap();
+    assert_eq!(kept.count(), 1, "settings.json is still backed up");
+    ok(&sandbox, &["uninstall"]);
+    assert_eq!(snapshot(&sandbox.home()), before);
+}
+
+/// What earlier builds left: a backup of `.claude.json`, named by its hash.
+fn leave_an_old_backup(sandbox: &Sandbox, original: &str) -> std::path::PathBuf {
+    let path = sandbox.mcli_home().join("install.json");
+    let mut state: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let file = state["files"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["surface"] == "claude-code-mcp")
+        .unwrap();
+    let name = file["prior_sha256"].as_str().unwrap().to_owned();
+    file["backup"] = json!(name);
+    write(&path, &state.to_string());
+    let backup = sandbox.mcli_home().join("backups").join(name);
+    write(&backup, original);
+    backup
+}
+
+#[test]
+fn a_backup_from_an_earlier_build_is_deleted() {
+    for verb in ["bootstrap", "uninstall"] {
+        let sandbox = Sandbox::new();
+        write(&settings(&sandbox), THEIRS);
+        let original = with_secret();
+        write(&claude_json(&sandbox), &original);
+        let before = snapshot(&sandbox.home());
+        ok(&sandbox, &["bootstrap"]);
+        let backup = leave_an_old_backup(&sandbox, &original);
+        // One that was written before the record of it was.
+        let orphan = backup.with_file_name("orphan");
+        write(&orphan, &original);
+
+        ok(&sandbox, &["uninstall", "--dry-run"]);
+        assert!(backup.exists(), "a dry run changes nothing");
+        // A failure later on must not leave the copy behind.
+        write(&settings(&sandbox), "not json");
+        let out = run(&sandbox, &[verb]);
+        assert!(!out.status.success(), "{}", text(&out));
+        assert!(
+            copies(&sandbox).is_empty(),
+            "{verb}: {:?}",
+            copies(&sandbox)
+        );
+        assert!(!orphan.exists());
+
+        write(&settings(&sandbox), THEIRS);
+        ok(&sandbox, &["uninstall"]);
+        assert_eq!(snapshot(&sandbox.home()), before, "{verb}");
+    }
+}
+
+#[test]
+fn a_backup_that_another_file_also_needs_stays() {
+    let sandbox = Sandbox::new();
+    write(&settings(&sandbox), "{}\n");
+    write(&claude_json(&sandbox), "{}\n");
+    let before = snapshot(&sandbox.home());
+    ok(&sandbox, &["bootstrap"]);
+    leave_an_old_backup(&sandbox, "{}\n");
+    ok(&sandbox, &["bootstrap"]);
+    ok(&sandbox, &["uninstall"]);
+    assert_eq!(snapshot(&sandbox.home()), before);
+}
+
+#[test]
+fn a_file_we_created_goes_if_only_our_entry_is_in_it() {
+    let sandbox = Sandbox::new();
+    std::fs::create_dir_all(sandbox.home().join(".claude")).unwrap();
+    ok(&sandbox, &["bootstrap", "--surface", "claude-code"]);
+    let raw = std::fs::read_to_string(claude_json(&sandbox)).unwrap();
+    let value: Value = serde_json::from_str(&raw).unwrap();
+    write(&claude_json(&sandbox), &value.to_string());
+    ok(&sandbox, &["uninstall"]);
+    assert!(!claude_json(&sandbox).exists());
+}
+
 #[test]
 fn uninstall_keeps_what_claude_code_wrote_since() {
     let sandbox = Sandbox::new();

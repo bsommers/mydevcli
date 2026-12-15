@@ -24,7 +24,8 @@ use hyper::server::conn::http1;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use mcli_contracts::{
-    ErrorBody, ErrorDetail, HealthReport, HealthStatus, HookEvalRequest, Kind, Trigger,
+    ErrorBody, ErrorDetail, HealthReport, HealthStatus, HookEvalRequest, HookEvalResponse, Kind,
+    Trigger,
 };
 use mcli_core::{ErrorCode, McliError, McliHome};
 use mcli_domain::host::{EvaluatorHost, HostLimits};
@@ -36,7 +37,7 @@ use tokio::time::timeout;
 
 use crate::auth::{self, PeerCredentials};
 use crate::settings::{Change, Settings};
-use crate::{lineage, paths, patterns, record};
+use crate::{client, lineage, paths, patterns, record};
 
 /// Set by a git hook run with `MCLI_BYPASS_REASON`. The reason stays on this machine.
 pub const BYPASS_HEADER: &str = "x-mcli-bypass";
@@ -700,10 +701,17 @@ async fn inject(
         return overloaded(&app, "too many injections are running");
     };
     let (host, sink, app) = (app.host.clone(), app.sink.clone(), app.clone());
+    let settings = app.settings.clone();
     // Verifying packs and writing files block; a write once begun is finished.
     tokio::task::spawn_blocking(move || {
         let (_turn, _charge) = (turn, charge);
-        let (mut answer, record) = match patterns::inject(&home, &body) {
+        // Each file is judged as a request to evaluate it would be.
+        let evaluate = |request: &HookEvalRequest| {
+            let deadline = Instant::now() + app.deadline;
+            judged(&settings, sink.as_deref(), request.clone(), false, deadline)
+                .ok_or_else(|| client::Failure::Refused("a path is outside the workspace".into()))
+        };
+        let (mut answer, record) = match patterns::inject(&home, &body, evaluate) {
             Ok(done) => done,
             Err(refused) => return error(refused.status, refused.code, &refused.message),
         };
@@ -713,7 +721,11 @@ async fn inject(
         if let (Some(record), Some(sink)) = (record, sink) {
             let lost = record_all(sink.as_ref(), record::injected(&record, &host.snapshot()));
             if let Some(degraded) = answer["degraded"].as_array_mut() {
-                degraded.extend(lost.into_iter().map(Into::into));
+                for what in lost {
+                    if !degraded.iter().any(|d| d == what) {
+                        degraded.push(what.into());
+                    }
+                }
             }
         }
         Json(answer).into_response()
@@ -806,7 +818,6 @@ fn decide(
     bypass: bool,
     deadline: Instant,
 ) -> Response {
-    let started = Instant::now();
     let invalid = |message| error(StatusCode::BAD_REQUEST, "invalid_request", message);
     // The contract loader also reads YAML; this API is JSON only.
     if serde_json::from_slice::<serde::de::IgnoredAny>(body).is_err() {
@@ -815,9 +826,23 @@ fn decide(
     let Ok(request) = mcli_contracts::decode::<HookEvalRequest>(Kind::HookRequest, body) else {
         return invalid("the request does not match the v1 schema");
     };
-    if paths::confine(&request).is_err() {
-        return invalid("a path is outside the workspace root");
+    match judged(settings, sink, request, bypass, deadline) {
+        Some(response) => Json(response).into_response(),
+        None => invalid("a path is outside the workspace root"),
     }
+}
+
+/// Evaluates and records a decoded request; `None` if a path of it leaves the
+/// workspace.
+fn judged(
+    settings: &Settings,
+    sink: Option<&dyn EventSink>,
+    request: HookEvalRequest,
+    bypass: bool,
+    deadline: Instant,
+) -> Option<HookEvalResponse> {
+    let started = Instant::now();
+    paths::confine(&request).ok()?;
     let (trigger, request_id) = (request.trigger, request.request_id.clone());
     let event = sink.map(|sink| (sink, record::seen(&request)));
     let host = settings.host();
@@ -879,7 +904,7 @@ fn decide(
         response.degraded.sort();
         response.degraded.dedup();
     }
-    Json(response).into_response()
+    Some(response)
 }
 
 /// Looks at the local file, and records a change however it was found.

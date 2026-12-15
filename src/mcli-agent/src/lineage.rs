@@ -355,13 +355,62 @@ impl InjectionRecord {
         }
     }
 
-    pub(crate) fn parse(body: &[u8]) -> Option<Self> {
+    /// Parses a report from a local caller, which is not trusted to be honest:
+    /// anything outside the shape `new` produces is refused, so the store never
+    /// keeps a forged record as provenance.
+    pub fn parse(body: &[u8]) -> Option<Self> {
         let record: Self = serde_json::from_slice(body).ok()?;
-        (record.pattern_id.len() <= 200
-            && record.concepts.len() <= 64
-            && valid(&record.workspace_root, &record.files))
-        .then_some(record)
+        let ok = record.surface.len() <= 64
+            && record.pattern_id.len() <= 200
+            && valid_digest(&record.lock_digest)
+            && valid_concepts(&record.concepts)
+            && valid(&record.workspace_root, &record.files)
+            && record.files.iter().all(|f| valid_relative_path(&f.path));
+        ok.then_some(record)
     }
+}
+
+/// `sha256:` and 64 lowercase hex digits, as `apply` writes it.
+fn valid_digest(d: &str) -> bool {
+    d.strip_prefix("sha256:").is_some_and(|h| {
+        h.len() == 64
+            && h.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+/// The concept pattern of `contracts/schemas/mcli-pack.schema.json`:
+/// `^[a-z][a-z0-9.]*:[a-z0-9][a-z0-9_.-]*$`, at most 96 bytes, at most 32
+/// items, no repeats.
+fn valid_concepts(concepts: &[String]) -> bool {
+    fn concept(c: &str) -> bool {
+        let Some((ns, name)) = c.split_once(':') else {
+            return false;
+        };
+        c.len() <= 96
+            && ns.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+            && ns
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.')
+            && name
+                .as_bytes()
+                .first()
+                .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && name.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
+            })
+    }
+    let unique: std::collections::HashSet<&String> = concepts.iter().collect();
+    concepts.len() <= 32 && unique.len() == concepts.len() && concepts.iter().all(|c| concept(c))
+}
+
+/// Relative to the workspace root: non-empty, no NUL, and no empty, `.` or
+/// `..` component (so no absolute paths and no escape from the root).
+fn valid_relative_path(p: &str) -> bool {
+    !p.is_empty()
+        && !p.starts_with('/')
+        && !p.contains('\0')
+        && p.split('/').all(|c| !c.is_empty() && c != "." && c != "..")
 }
 
 /// An answer: the graph, and the local paths of its files.

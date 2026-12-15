@@ -31,7 +31,7 @@ fn twice_gives_the_same_bytes_and_the_second_is_a_no_op() {
     );
     assert!(!f.root.join("svc").exists(), "planning writes nothing");
 
-    let applied = plan.apply(false).unwrap();
+    let applied = plan.apply(false, inject::allow).unwrap();
     assert!(applied.changed);
     let source = std::fs::read(f.root.join("svc/src/orders.rs")).unwrap();
     assert_eq!(
@@ -53,7 +53,7 @@ fn twice_gives_the_same_bytes_and_the_second_is_a_no_op() {
     let before = tree(&f.root);
     let again = f.inject(&params, "svc").unwrap();
     assert!(again.files.iter().all(|p| p.action == Action::Unchanged));
-    let applied = again.apply(false).unwrap();
+    let applied = again.apply(false, inject::allow).unwrap();
     assert!(!applied.changed && applied.written.is_empty());
     assert_eq!(tree(&f.root), before);
 }
@@ -64,7 +64,7 @@ fn a_second_target_is_added_to_the_lock_entry() {
     for target in ["b", "a"] {
         f.inject(&[("name", "x")], target)
             .unwrap()
-            .apply(false)
+            .apply(false, inject::allow)
             .unwrap();
     }
     let lock: serde_json::Value =

@@ -2,24 +2,30 @@
 
 ## State
 
-- Current branch `feat/mcp`, cut from `feat/config-reload` (`e61e7de`, pushed). It holds plan 09
-  (MCP), built, committed and pushed (owner: "commit and push it").
-- Stack: `main` (`1d55386`) <- `feat/packs-engine-ontology` <- `feat/lineage` <-
-  `feat/config-reload` <- `feat/mcp`. No pull requests.
-- Full gate `scripts/verify.sh` on this tree: **83/83 PASS**. One earlier run under heavy load
-  failed `integration:packs_cli` with "evaluator `treesitter` is unavailable" (most likely the
-  50 ms deadline in a debug build); 60 reruns and the next gate passed.
+- Branch `feat/mcp`: plan 09 (`0347623`) plus a follow-up commit of fixes, pushed. No pull requests.
+- Full gate `scripts/verify.sh` on the committed code: **89/89 PASS**.
 - `.claude/` stays untracked; never `git add` it.
 - No agents or background jobs running.
 
-## Session request (verbatim)
-
-"resume from checkpoint", then "commit and push it"
-
 ## Next step
 
-No next task chosen. After plan 09, the critical path in `plans/README.md` ends;
-remaining core plans are 10, 24 and 25. Plan 09 code has had no independent security review.
+Ask the owner what to take next (see "Open after the fixes" and "Waiting on owner").
+
+## Authorizations
+
+The owner approved committing and pushing the fixes to `feat/mcp`, without a pull request. Nothing
+approves a further commit, push or PR.
+
+## Dead ends and traps
+
+- The build box sometimes refuses SSH after quick reconnects; retry later or build locally with
+  `umask 022` and a target dir off `/tmp`.
+- Leftover fix build outputs (`cargo-target/mydevcli-fix{a,b,c}`, about 31 GB) can be deleted.
+
+## Open after the fixes
+
+- Follow-up hardening items are in the agent's private memory notes, not here: public repo.
+- `config_*` tests fail under umask 002 or a world-writable temp dir (also before these fixes).
 
 ## Waiting on owner
 

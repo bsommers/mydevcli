@@ -15,17 +15,23 @@ const P: &[(&str, &str)] = &[("name", "x")];
 #[test]
 fn a_local_edit_is_refused_and_force_overwrites_it() {
     let f = Fixture::new();
-    f.inject(P, ".").unwrap().apply(false).unwrap();
+    f.inject(P, ".")
+        .unwrap()
+        .apply(false, inject::allow)
+        .unwrap();
     std::fs::write(f.root.join("src/x.rs"), "mine\n").unwrap();
     std::fs::remove_file(f.root.join("README.md")).unwrap();
     let before = tree(&f.root);
     let plan = f.inject(P, ".").unwrap();
     assert_eq!(plan.files[0].action, Action::Create);
     assert_eq!(plan.files[1].action, Action::Conflict);
-    assert_eq!(plan.apply(false).unwrap_err().kind, ErrorKind::Conflict);
+    assert_eq!(
+        plan.apply(false, inject::allow).unwrap_err().kind,
+        ErrorKind::Conflict
+    );
     assert_eq!(tree(&f.root), before);
 
-    let applied = plan.apply(true).unwrap();
+    let applied = plan.apply(true, inject::allow).unwrap();
     assert_eq!(applied.written.len(), 2);
     assert!(applied.written[1].from.is_some());
     assert_ne!(
@@ -41,7 +47,10 @@ fn an_edit_made_after_planning_is_refused() {
     std::fs::create_dir_all(f.root.join("src")).unwrap();
     std::fs::write(f.root.join("src/x.rs"), "mine\n").unwrap();
     let before = tree(&f.root);
-    assert_eq!(plan.apply(false).unwrap_err().kind, ErrorKind::Conflict);
+    assert_eq!(
+        plan.apply(false, inject::allow).unwrap_err().kind,
+        ErrorKind::Conflict
+    );
     assert_eq!(tree(&f.root), before);
 }
 
@@ -52,7 +61,7 @@ fn a_directory_that_cannot_be_written_leaves_nothing_behind() {
     std::fs::create_dir(&src).unwrap();
     std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o500)).unwrap();
     let before = tree(&f.root);
-    let result = f.inject(P, ".").unwrap().apply(false);
+    let result = f.inject(P, ".").unwrap().apply(false, inject::allow);
     std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o700)).unwrap();
     // Root ignores the mode; nothing to prove then.
     if result.is_err() {
@@ -75,7 +84,7 @@ fn a_failure_while_committing_is_rolled_back() {
         };
         let target = f.root.join(&plan_root.files[1].path);
         let mut expected = tree(&f.root);
-        let result = plan_root.apply_observed(force, |path| {
+        let result = plan_root.apply_observed(force, inject::allow, |path| {
             // Something takes the second destination just before it is written.
             if path.ends_with("x.rs") {
                 std::fs::create_dir_all(target.join("taken")).unwrap();
@@ -100,12 +109,20 @@ fn an_unreadable_lock_is_refused_before_anything_is_written() {
     for lock in ["not json", "{}"] {
         std::fs::write(f.root.join("mcli.lock"), lock).unwrap();
         let before = tree(&f.root);
-        assert!(f.inject(P, ".").unwrap().apply(true).is_err());
+        assert!(f
+            .inject(P, ".")
+            .unwrap()
+            .apply(true, inject::allow)
+            .is_err());
         assert_eq!(tree(&f.root), before);
     }
     std::fs::remove_file(f.root.join("mcli.lock")).unwrap();
     std::fs::create_dir(f.root.join("mcli.lock")).unwrap();
     let before = tree(&f.root);
-    assert!(f.inject(P, ".").unwrap().apply(false).is_err());
+    assert!(f
+        .inject(P, ".")
+        .unwrap()
+        .apply(false, inject::allow)
+        .is_err());
     assert_eq!(tree(&f.root), before);
 }

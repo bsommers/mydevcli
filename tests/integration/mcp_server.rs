@@ -96,7 +96,7 @@ async fn an_injection_is_recorded_once_and_a_lost_record_is_said() {
             json!({"pattern_id": "golden/service", "params": {"name": "y"}, "target_dir": "b"}),
         )
         .await;
-    assert_eq!(answer["degraded"], json!(["lineage", "telemetry"]));
+    assert_eq!(answer["degraded"], json!(["agent", "lineage", "telemetry"]));
 }
 
 #[cfg(unix)]

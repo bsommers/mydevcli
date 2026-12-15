@@ -7,19 +7,12 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use mcli_inject::workspace_root;
+use mcli_inject::{too_wide, workspace_root};
 use rmcp::service::Peer;
 use rmcp::RoleServer;
 
 const ROOTS_WAIT: Duration = Duration::from_secs(2);
 const MAX_ROOTS: usize = 16;
-
-/// The file system root, the home directory and what holds it are too wide to
-/// write anywhere in.
-fn too_wide(dir: &Path, user_home: Option<&Path>) -> bool {
-    let home = user_home.and_then(|h| h.canonicalize().ok());
-    dir.parent().is_none() || home.is_some_and(|h| h.starts_with(dir))
-}
 
 /// The repository around the server's working directory.
 pub(crate) fn of_cwd(cwd: &Path, user_home: Option<&Path>) -> Option<PathBuf> {

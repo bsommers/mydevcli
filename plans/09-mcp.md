@@ -14,6 +14,7 @@ injection and only approved upstream tools.
 - Admin tools (`mcli_admin_*`) are off by default and can only do what `mcli config` can.
 - `inject(pattern, params, root) -> Plan{files:[{path,action,sha256}]}`; applying writes all
   or nothing and updates `mcli.lock`.
+- A pattern's params file is `{name: {required, default, pattern}}`.
 - Upstream servers come from signed org config (`Org` layer), with tool allow-list, timeout
   and output size cap. Tokens live in the OS keychain.
 
@@ -63,8 +64,23 @@ Built: `mcli-inject` (shared by `mcli pattern inject`, `POST /v1/patterns/inject
 `mcli mcp serve` over stdio, the upstream multiplexer, and registration in Claude Code.
 
 - **Workspace.** The repository around the server's working directory, plus the client's MCP
-  roots. The file system root, the home directory and its parents are never one. A tool argument
+  roots. The file system root, the home directory and its parents are never one, here or for
+  `POST /v1/patterns/inject`. A tool argument
   can only point inside these. A relative `target_dir` is under the first.
+- **Rules.** Before anything is written, every rendered file is evaluated as a `PreToolUse`
+  file write, by the daemon, for all three callers. Anything but `allow` refuses the whole
+  injection (`403 denied` over the API); `--force` does not skip it. With no verdict (no daemon,
+  or a file that is not text) the hooks' fail policy decides and `degraded` says `agent`. A dry
+  run is not evaluated.
+- **Parameters.** A value, or a default, must match the parameter's `pattern`; without one,
+  `[A-Za-z0-9_.-]{1,64}`.
+- **Targets.** No rendered path or target is `.git`, `mcli.lock` or inside assistant, CI or
+  editor configuration (`.claude`, `.claude.json`, `.cursor`, `.gemini`, `.codex`, `.agent`,
+  `.agents`, `.opencode`, `.pi`, `.windsurf`, `.mcp.json`, `.vscode`, `.idea`, `.github`,
+  `.gitlab`, `.gitlab-ci.yml`, `.circleci`, `.husky`, `.githooks`, `.devcontainer`, `.envrc`,
+  `.mcli`, `.mcli.yaml`), in any case. A workspace root inside one is refused too, unless it is
+  a repository below it, such as a worktree. Instruction files (`CLAUDE.md`, `AGENTS.md`) are
+  not on the list.
 - **No `force`** over MCP or the API; only the command line can replace a file that differs.
 - **Admin tools** (`--admin`): `mcli_admin_config_explain` and `mcli_admin_config_set`. `set`
   refuses anything less strict than the value now in force, including undoing a local
@@ -86,7 +102,11 @@ Built: `mcli-inject` (shared by `mcli pattern inject`, `POST /v1/patterns/inject
 - No loopback HTTP transport (and so no per-session token or `Origin` check). Only protocol
   revisions with an `initialize` handshake are offered.
 - A digest pin covers the command file only, not its arguments, interpreter targets or
-  libraries.
+  libraries. On Linux a sealed in-memory copy of the hashed bytes is what runs, so a pinned
+  `#!` script sees `/proc/self/fd/N` as `$0`, a pinned binary cannot find files relative to
+  itself (`$ORIGIN`, `/proc/self/exe`), setuid bits do not apply, and `vm.memfd_noexec=2`
+  stops it starting. Elsewhere (macOS included) the file is hashed, then run by path, so
+  whoever can write it can swap it in between.
 - An apply that is killed part way can leave some files written.
 - The pattern template syntax has no escape.
 - Pack targeting is not applied to patterns.

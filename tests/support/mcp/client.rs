@@ -131,7 +131,8 @@ impl Session {
     }
 }
 
-/// `(path, body)` of each request to a daemon that records and accepts.
+/// `(path, body)` of each request to a daemon that allows, records and accepts.
+/// Evaluations are answered but not listed.
 pub fn daemon(home: &Path) -> Arc<Mutex<Vec<(String, Value)>>> {
     std::fs::create_dir_all(home.join("run")).unwrap();
     let listener = UnixListener::bind(home.join("run/mcli.sock")).unwrap();
@@ -159,10 +160,19 @@ pub fn daemon(home: &Path) -> Arc<Mutex<Vec<(String, Value)>>> {
                 }
                 assert!(n > 0, "incomplete request");
             };
-            log.lock()
-                .unwrap()
-                .push((path, serde_json::from_str(&body).unwrap_or(Value::Null)));
-            let answer = json!({"degraded": []}).to_string();
+            let answer = match &*path {
+                "/v1/hooks/evaluate" => json!({"api_version": "v1", "request_id": "r",
+                    "decision": "allow", "mode": "enforce", "findings": [], "patch": null,
+                    "remediation_pattern": null, "escalation": null, "degraded": [],
+                    "config_revision": ""}),
+                _ => {
+                    log.lock()
+                        .unwrap()
+                        .push((path, serde_json::from_str(&body).unwrap_or(Value::Null)));
+                    json!({"degraded": []})
+                }
+            }
+            .to_string();
             let _ = write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",

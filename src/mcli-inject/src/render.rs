@@ -12,6 +12,8 @@ const MAX_PARAMS: usize = 64;
 const MAX_VALUE: usize = 4096;
 const MAX_PARAMS_FILE: usize = 64 * 1024;
 const MAX_REGEX: usize = 512;
+/// For a parameter that declares no pattern of its own.
+const PLAIN: &str = "[A-Za-z0-9_.-]{1,64}";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,7 +22,8 @@ pub struct ParamSpec {
     pub required: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
-    /// A regular expression the whole value must match.
+    /// A regular expression the whole value must match; without one, only
+    /// `[A-Za-z0-9_.-]{1,64}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
 }
@@ -87,7 +90,7 @@ pub(crate) fn values(
                 )));
             }
             let matches = |p: &str| whole(p).is_some_and(|r| r.is_match(value));
-            if !spec.pattern.as_deref().is_none_or(matches) {
+            if !matches(spec.pattern.as_deref().unwrap_or(PLAIN)) {
                 return Err(invalid(format!(
                     "parameter {name} does not match its pattern"
                 )));

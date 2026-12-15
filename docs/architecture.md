@@ -133,7 +133,7 @@ creates it. `bootstrap` adds its hooks and records.
 ├── run/mcli.sock        0700 directory; socket 0600
 ├── run/agent.log        background agent log (not rotated)
 ├── hooks/               git hooks installed by bootstrap
-├── install.json         what bootstrap changed; backups/ holds the originals
+├── install.json         what bootstrap changed; backups/ holds the originals (never of the Claude Code user config)
 ├── policy-fallback.json warn or block when the agent is down
 ├── cache/mcli.db        planned (07)
 ├── telemetry/wal.db     encrypted event queue; key and config.json beside it

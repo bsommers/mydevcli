@@ -8,14 +8,68 @@ use crate::{invalid, io, InjectError};
 const MAX_PATH: usize = 1024;
 const MAX_NAME: usize = 255;
 
-/// One name of a path that is written. `.git` and the lock are refused whatever
-/// their case, as some file systems ignore it.
+/// Assistant, CI and editor configuration, and mcli's own: what is written there
+/// can run commands or loosen what checks them.
+const CONFIGURATION: &[&str] = &[
+    ".agent",
+    ".agents",
+    ".circleci",
+    ".claude",
+    ".claude.json",
+    ".codex",
+    ".cursor",
+    ".devcontainer",
+    ".envrc",
+    ".gemini",
+    ".githooks",
+    ".github",
+    ".gitlab",
+    ".gitlab-ci.yml",
+    ".husky",
+    ".idea",
+    ".mcli",
+    ".mcli.yaml",
+    ".mcp.json",
+    ".opencode",
+    ".pi",
+    ".vscode",
+    ".windsurf",
+];
+
+/// Folded both ways, as some file systems take `\u{17f}` for `s`.
+fn configuration(name: &str) -> bool {
+    let folded = name.to_uppercase().to_lowercase();
+    CONFIGURATION.contains(&folded.as_str())
+}
+
+/// One name of a path that is written. All these are refused whatever their
+/// case, as some file systems ignore it.
 fn name_allowed(name: &str) -> bool {
     !matches!(name, "" | "." | "..")
         && name.len() <= MAX_NAME
         && !name.chars().any(|c| c == '\\' || c.is_control())
         && !name.eq_ignore_ascii_case(".git")
         && !name.eq_ignore_ascii_case("mcli.lock")
+        && !configuration(name)
+}
+
+/// Whether `root` is, or is inside, a configuration directory. A repository of
+/// its own kept under one, such as a worktree, is not.
+fn configuration_root(root: &Path) -> bool {
+    let repository = workspace_root(root);
+    let below = repository.and_then(|r| root.strip_prefix(r).ok());
+    let mut names = below
+        .unwrap_or(root)
+        .components()
+        .chain(root.components().next_back());
+    names.any(|c| c.as_os_str().to_str().is_some_and(configuration))
+}
+
+/// The file system root, the home directory and what holds it are too wide to
+/// write anywhere in.
+pub fn too_wide(dir: &Path, user_home: Option<&Path>) -> bool {
+    let home = user_home.and_then(|h| h.canonicalize().ok());
+    dir.parent().is_none() || home.is_some_and(|h| h.starts_with(dir))
 }
 
 /// A relative path of allowed names separated by `/`.
@@ -53,6 +107,9 @@ pub(crate) fn confine(root: &Path, target: &str) -> Result<(PathBuf, String), In
             true => Ok(r),
             false => Err(invalid("the workspace root is not a directory")),
         })?;
+    if configuration_root(&root) {
+        return Err(invalid("the workspace root is inside configuration"));
+    }
     let refused = |why: &str| invalid(format!("target directory {target:?}: {why}"));
     let wanted = Path::new(target);
     if target.is_empty() || target.len() > MAX_PATH {

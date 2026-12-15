@@ -66,3 +66,7 @@ path = "../../tests/security/config_bypass.rs"
 [[test]]
 name = "config_swap"
 path = "../../tests/stress/config_swap.rs"
+
+[[test]]
+name = "lineage_injection_forgery"
+path = "../../tests/security/lineage_injection_forgery.rs"

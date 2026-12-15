@@ -44,6 +44,15 @@ pub enum Failure {
     Refused(String),
 }
 
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Failure::Unreachable(e) => write!(f, "the agent is not reachable ({e})"),
+            Failure::Refused(e) => write!(f, "the agent refused the request ({e})"),
+        }
+    }
+}
+
 /// `POST /v1/hooks/evaluate`. Blocking, with no async runtime.
 pub fn evaluate(home: &McliHome, request: &HookEvalRequest) -> Result<HookEvalResponse, Failure> {
     let body = serde_json::to_vec(request).map_err(|e| Failure::Refused(e.to_string()))?;

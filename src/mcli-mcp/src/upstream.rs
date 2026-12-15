@@ -8,6 +8,7 @@
 
 mod approved;
 mod connection;
+mod pinned;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -20,6 +21,8 @@ pub use approved::{
     file_digest, tool_digest, ApprovedServer, ApprovedTool, ConfigError, Transport,
 };
 use connection::Connection;
+#[doc(hidden)]
+pub use pinned::pinned_command;
 
 /// Receives the events the daemon records. Names only: there is no way to hand
 /// it a call's arguments or result (G5).

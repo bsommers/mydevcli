@@ -31,3 +31,11 @@ path = "../../tests/security/inject_params.rs"
 [[test]]
 name = "inject_faults"
 path = "../../tests/torture/inject_faults.rs"
+
+[[test]]
+name = "inject_targets"
+path = "../../tests/security/inject_targets.rs"
+
+[[test]]
+name = "inject_fixture"
+path = "../../tests/integration/inject_fixture.rs"

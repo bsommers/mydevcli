@@ -129,7 +129,7 @@
             }
           },
           "403": {
-            "description": "Wrong peer",
+            "description": "Wrong peer, or `denied`: the rules do not allow a file; nothing was written",
             "content": {
               "application/json": {
                 "schema": {

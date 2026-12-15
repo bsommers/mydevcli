@@ -48,7 +48,13 @@ a repository's own `core.hooksPath` get round them ([plan 04](../plans/04-shims-
 server `mcli` in Claude Code's `.claude.json` (a server of yours with that name is kept), and
 `mcli uninstall` removes it. It offers `list_patterns`, `inject_pattern` and `explain_finding`,
 and writes only inside the repository it was started in or a root the client declares, never over
-a file that differs. `--admin` adds `mcli_admin_config_explain` and `mcli_admin_config_set`,
+a file that differs.
+
+Every injection, from MCP, the API or `mcli pattern inject` (with or without `--force`), is
+checked like an assistant's own file writes: if any file is not allowed, nothing is written.
+Parameter values must match the pattern's declared regular expression, else only letters, digits,
+`_`, `.` and `-` (up to 64). Nothing is written into assistant, CI or editor configuration such
+as `.claude`, `.github` or `.vscode` ([list](../plans/09-mcp.md#as-built)). `--admin` adds `mcli_admin_config_explain` and `mcli_admin_config_set`,
 which can only make a rule stricter; add it to the registered arguments yourself (bootstrap then
 treats the entry as yours). Upstream (proxied) servers are built but none can be configured yet.
 There is no HTTP transport ([plan 09](../plans/09-mcp.md)).

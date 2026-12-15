@@ -16,7 +16,7 @@ pub type PatternSpec<'a> = (&'a str, &'a [(&'a str, &'a str)], Option<&'a str>);
 
 pub const PARAMS: &str = r#"{
   "name": {"required": true, "pattern": "[A-Za-z0-9_./{} -]{1,64}"},
-  "greeting": {"required": false, "default": "hello"},
+  "greeting": {"required": false, "default": "hello", "pattern": "[A-Za-z{} ]{0,64}"},
   "note": {"required": false}
 }"#;
 
@@ -50,22 +50,27 @@ pub fn install(world: &World, home: &Path, patterns: &[PatternSpec]) {
         }
     }
     std::fs::write(src.path().join("mcli-pack.yaml"), yaml).unwrap();
-    let (bundle, _) = build(src.path()).unwrap();
+    publish(world, home, "acme/scaffold", src.path());
+}
+
+/// Signs the pack tree `src` and syncs it into the mcli home `home`.
+fn publish(world: &World, home: &Path, name: &str, src: &Path) {
+    let (bundle, _) = build(src).unwrap();
     let bytes = bundle.sign(&world.key, None).unwrap().to_bytes();
-    world.put("repo", "acme/scaffold", "1.0.0", &bytes);
+    world.put("repo", name, "1.0.0", &bytes);
     std::fs::create_dir_all(home).unwrap();
     let repo = world.path("repo").display().to_string();
     write_private(
         &home.join("mcli-sources.yaml"),
         &format!(
-            "packs:\n  - name: acme/scaffold\n    source: {repo}\n    constraint: ^1\n    pin: exact\n\
+            "packs:\n  - name: {name}\n    source: {repo}\n    constraint: ^1\n    pin: exact\n\
              trust:\n  - identity: org@test\n    key: \"{}\"\n",
             world.key.public_key()
         ),
     );
     let config = SourcesConfig {
         packs: vec![SourceSpec {
-            name: "acme/scaffold".into(),
+            name: name.into(),
             source: repo,
             constraint: "^1".into(),
             pin: Pin::Exact,
@@ -80,6 +85,54 @@ pub fn install(world: &World, home: &Path, patterns: &[PatternSpec]) {
     let options = SyncOptions::new(store.home_lock(), SystemTime::now());
     let report = store.sync(&config, &options).unwrap();
     assert!(report.failures.is_empty(), "{:?}", report.failures);
+}
+
+/// The golden pack of the contract fixtures, with `extra` files added to or
+/// replacing those under its pattern's directory.
+pub fn golden_pack(world: &World, home: &Path, extra: &[(&str, &str)]) {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let to = to.join(entry.file_name());
+            match entry.file_type().unwrap().is_dir() {
+                true => copy(&entry.path(), &to),
+                false => drop(std::fs::copy(entry.path(), to).unwrap()),
+            }
+        }
+    }
+    let src = tempfile::tempdir().unwrap();
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts/fixtures/golden/pack");
+    copy(&golden, src.path());
+    for (path, content) in extra {
+        std::fs::write(src.path().join("patterns/find-user").join(path), content).unwrap();
+    }
+    publish(world, home, "golden/appsec", src.path());
+}
+
+/// A policy that lets every file through.
+pub fn allow(_: &str, _: &[u8]) -> Result<(), String> {
+    Ok(())
+}
+
+/// `POST /v1/patterns/inject` to the daemon of `sandbox`.
+#[cfg(unix)]
+pub fn post_to(socket: &Path, body: &Value) -> (u16, Value) {
+    use std::io::{Read, Write};
+    let body = body.to_string();
+    let mut socket = std::os::unix::net::UnixStream::connect(socket).unwrap();
+    write!(
+        socket,
+        "POST /v1/patterns/inject HTTP/1.1\r\nHost: mcli\r\nConnection: close\r\n\
+         Content-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut reply = String::new();
+    socket.read_to_string(&mut reply).unwrap();
+    let (head, body) = reply.split_once("\r\n\r\n").unwrap();
+    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, serde_json::from_str(body).unwrap())
 }
 
 pub struct Fixture {

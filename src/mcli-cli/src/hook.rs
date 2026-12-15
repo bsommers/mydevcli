@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use mcli_agent::client::{self, Failure};
 use mcli_agent::fallback;
 use mcli_agent::lineage::{self, CommitRecord};
+pub(crate) use mcli_agent::writes::ids;
 use mcli_contracts::{Actor, HookEvalRequest, HookEvalResponse, Payload, Trigger};
 use mcli_core::{Decision, Env, McliHome};
 use mcli_domain::fallback::{also_unchecked, unchecked, FailAction};
@@ -115,8 +116,7 @@ fn assistant(env: &dyn Env, home: &McliHome, adapter: &dyn AssistantAdapter) -> 
                 written_in = Some(request.workspace_root.clone());
             }
             let action = action(home, Path::new(&request.workspace_root));
-            ask(home, &request, false)
-                .unwrap_or_else(|why| unchecked(action, &describe_failure(why)))
+            ask(home, &request, false).unwrap_or_else(|why| unchecked(action, &why.to_string()))
         }
         Err(AdapterError(why)) => {
             let cwd = std::env::current_dir().unwrap_or_default();
@@ -264,7 +264,7 @@ fn check(
         request.payload = Payload::Git { staged: rest };
         answer = ask(home, &request, bypass);
     }
-    let mut response = answer.unwrap_or_else(|why| unchecked(action, &describe_failure(why)));
+    let mut response = answer.unwrap_or_else(|why| unchecked(action, &why.to_string()));
     if !missed.is_empty() {
         also_unchecked(&mut response, action, &missed.join(", "));
     }
@@ -310,13 +310,6 @@ pub(crate) fn start(home: &McliHome) {
     }
 }
 
-fn describe_failure(why: Failure) -> String {
-    match why {
-        Failure::Unreachable(e) => format!("the agent is not reachable ({e})"),
-        Failure::Refused(e) => format!("the agent refused the request ({e})"),
-    }
-}
-
 fn action(home: &McliHome, root: &Path) -> FailAction {
     fallback::load(home).action(root)
 }
@@ -341,18 +334,4 @@ pub(crate) fn worktree(cwd: &Path) -> PathBuf {
     });
     let dir = top.unwrap_or_else(|| cwd.to_path_buf());
     dir.canonicalize().unwrap_or(dir)
-}
-
-/// A request id and a W3C trace id.
-pub(crate) fn ids() -> (String, String) {
-    let mut bytes = [0u8; 32];
-    let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
-    if read.is_err() {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        let seed = now.map_or(0, |d| d.as_nanos()) ^ u128::from(std::process::id());
-        bytes[..16].copy_from_slice(&seed.to_le_bytes());
-        bytes[16..].copy_from_slice(&seed.to_be_bytes());
-    }
-    let hex = |part: &[u8]| part.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    (hex(&bytes[..16]), hex(&bytes[16..]))
 }

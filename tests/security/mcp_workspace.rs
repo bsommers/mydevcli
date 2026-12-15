@@ -95,3 +95,19 @@ async fn a_home_directory_or_no_repository_is_not_a_workspace() {
     }
     assert!(!user.join("notes/src").exists() && !user.join("src").exists());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_daemon_the_fail_policy_decides() {
+    let world = world();
+    let ws = world.path("ws").canonicalize().unwrap();
+    std::fs::write(
+        world.path("home").join("policy-fallback.json"),
+        json!({"api_version": "v1", "classes": {"standard": "fail_closed"}, "workspaces": {}})
+            .to_string(),
+    )
+    .unwrap();
+    let session = mcp::connect(mcp::config(&world.path("home"), &ws), &[]).await;
+    let message = session.refused("inject_pattern", call(".")).await;
+    assert!(message.contains("mcli/fail-policy"), "{message}");
+    assert!(!ws.join("src").exists() && !ws.join("mcli.lock").exists());
+}

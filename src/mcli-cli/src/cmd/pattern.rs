@@ -8,6 +8,7 @@ use std::time::SystemTime;
 use clap::Subcommand;
 use mcli_agent::client::{self, Failure};
 use mcli_agent::lineage::{self, InjectionRecord};
+use mcli_agent::writes::{self, Judge};
 use mcli_core::{Env, ErrorCode, McliError, McliHome};
 use mcli_inject::{workspace_root, Catalog, ErrorKind, InjectError};
 use serde_json::{json, Map, Value};
@@ -43,11 +44,13 @@ fn failed(e: InjectError) -> McliError {
         ErrorKind::Io => ErrorCode::Io,
         ErrorKind::NotFound => ErrorCode::Environment,
         ErrorKind::Invalid | ErrorKind::Conflict => ErrorCode::Path,
+        ErrorKind::Denied => ErrorCode::Permission,
     };
     let error = McliError::new(code, e.to_string());
     match e.kind {
         ErrorKind::Conflict => error.hint("--dry-run shows what differs; --force replaces it"),
         ErrorKind::NotFound => error.hint("mcli sync installs the configured packs"),
+        ErrorKind::Denied => error.hint("--force does not skip the rules"),
         _ => error,
     }
 }
@@ -113,12 +116,27 @@ pub(crate) fn run(env: &dyn Env, action: Action) -> Result<String, McliError> {
         .inject(&id, &params, &root, &target)
         .map_err(failed)?;
     let mut degraded = catalog.degraded.clone();
+    let judge = Judge {
+        home: &home,
+        root: &plan.root,
+        surface: "cli",
+    };
+    let ask = |request: &_| writes::ask(&home, &|| hook::start(&home), request);
     let applied = match dry_run {
         true => None,
-        false => Some(plan.apply(force).map_err(failed)?),
+        false => Some(
+            plan.apply(force, |path, content| {
+                judge.judge(path, content, ask, &mut degraded)
+            })
+            .map_err(failed)?,
+        ),
     };
     if let Some(applied) = applied.as_ref().filter(|a| a.changed) {
-        degraded.extend(record(&home, &InjectionRecord::new(&plan, applied, "cli")));
+        for lost in record(&home, &InjectionRecord::new(&plan, applied, "cli")) {
+            if !degraded.contains(&lost) {
+                degraded.push(lost);
+            }
+        }
     }
     let files = applied.as_ref().map_or(&plan.files, |a| &a.files);
     if json {

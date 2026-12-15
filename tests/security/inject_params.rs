@@ -22,7 +22,7 @@ fn template_syntax_in_a_value_is_literal() {
     let f = Fixture::new();
     f.inject(&[("name", "x"), ("greeting", "{{name}} {{note}}")], ".")
         .unwrap()
-        .apply(false)
+        .apply(false, inject::allow)
         .unwrap();
     let source = std::fs::read_to_string(f.root.join("src/x.rs")).unwrap();
     assert!(
@@ -42,7 +42,8 @@ fn values_cannot_move_a_path_out_of_the_target() {
     let patterns: &[PatternSpec] = &[(
         "golden/service",
         &[("{{name}}/f", "x"), ("a", "y")],
-        Some(r#"{"name": {"required": true}}"#),
+        // Anything, so that the path rules are what refuses.
+        Some(r#"{"name": {"required": true, "pattern": "(?s).*"}}"#),
     )];
     let f = Fixture::with(patterns);
     for name in [
@@ -116,7 +117,7 @@ fn links_below_the_target_are_never_followed() {
     std::fs::remove_file(f.root.join("README.md")).unwrap();
     let plan = f.inject(&[("name", "x")], ".").unwrap();
     symlink(&outside, f.root.join("src")).unwrap();
-    assert!(plan.apply(true).is_err());
+    assert!(plan.apply(true, inject::allow).is_err());
     assert!(tree(&outside).is_empty());
     assert!(!f.root.join("README.md").exists());
 }

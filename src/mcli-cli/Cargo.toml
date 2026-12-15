@@ -111,5 +111,13 @@ tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt-multi-thread"] }
 
 [[test]]
+name = "inject_policy"
+path = "../../tests/security/inject_policy.rs"
+
+[[test]]
+name = "inject_workspace"
+path = "../../tests/security/inject_workspace.rs"
+
+[[test]]
 name = "config_cli"
 path = "../../tests/system/config_cli.rs"

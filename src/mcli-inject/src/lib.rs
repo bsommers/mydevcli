@@ -3,9 +3,11 @@
 //! `/v1/patterns/inject` and the MCP server share it.
 //!
 //! [`Catalog::inject`] makes a [`Plan`] and writes nothing; [`Plan::apply`]
-//! writes every file and `mcli.lock`, or nothing. Pack contents and parameter
+//! writes every file and `mcli.lock`, or nothing, and only once the caller's
+//! policy has allowed every file. Pack contents and parameter
 //! values are untrusted: sizes are bounded and no path leaves the target
-//! directory, the workspace, or enters `.git` or `mcli.lock`.
+//! directory, the workspace, or enters `.git`, `mcli.lock` or assistant, CI or
+//! editor configuration.
 
 mod apply;
 mod catalog;
@@ -16,7 +18,7 @@ use std::fmt;
 
 pub use apply::{Action, Applied, Plan, PlannedFile, WrittenFile};
 pub use catalog::{Catalog, ParamSpec, PatternInfo};
-pub use paths::workspace_root;
+pub use paths::{too_wide, workspace_root};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
@@ -26,6 +28,8 @@ pub enum ErrorKind {
     Invalid,
     /// A file differs from the pattern; only `force` overwrites it.
     Conflict,
+    /// The policy refuses a file; `force` does not change that.
+    Denied,
     Io,
 }
 
