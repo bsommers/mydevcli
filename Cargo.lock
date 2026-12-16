@@ -1327,6 +1327,7 @@ dependencies = [
  "mcli-packs",
  "mcli-telemetry",
  "rustix",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",
@@ -1338,6 +1339,7 @@ dependencies = [
 name = "mcli-cli"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "clap",
  "mcli-agent",
  "mcli-config",
@@ -1351,9 +1353,12 @@ dependencies = [
  "mcli-ontology",
  "mcli-packs",
  "mcli-telemetry",
+ "reqwest",
  "rustix",
+ "semver",
  "serde",
  "serde_json",
+ "serde_norway",
  "sha2",
  "tempfile",
  "tokio",
@@ -1369,11 +1374,13 @@ dependencies = [
  "mcli-core",
  "mcli-domain",
  "rustix",
+ "semver",
  "serde",
  "serde_json",
  "serde_norway",
  "sha2",
  "tempfile",
+ "url",
 ]
 
 [[package]]

@@ -77,7 +77,12 @@ fn encode(text: &str) -> String {
 }
 
 /// One request, starting the agent if nothing answers.
-fn ask(home: &McliHome, method: &str, target: &str, body: &[u8]) -> Result<Value, McliError> {
+pub(super) fn ask(
+    home: &McliHome,
+    method: &str,
+    target: &str,
+    body: &[u8],
+) -> Result<Value, McliError> {
     let answer = match client::config(home, method, target, body) {
         Err(Failure::Unreachable(_)) => {
             hook::start(home);

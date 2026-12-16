@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 /// The largest output cap an entry can ask for.
 pub(super) const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ApprovedServer {
     /// The registry id, such as `mcp-forge/threat-model-advisor`.
     pub id: String,
@@ -22,7 +22,7 @@ pub struct ApprovedServer {
     pub max_output_bytes: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Transport {
     Stdio {
         /// Absolute: nothing is looked up through `PATH` or a repository.
@@ -36,7 +36,7 @@ pub enum Transport {
     Http { url: String },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ApprovedTool {
     pub name: String,
     /// [`tool_digest`] of the description and input schema that were approved.
@@ -56,7 +56,8 @@ pub enum ConfigError {
 }
 
 impl ApprovedServer {
-    /// The server's tool-name prefix, if the entry is safe to use.
+    /// The server's tool-name prefix, if the entry is safe to use. `parse_org`
+    /// in `mcli-config` applies the same rules to the organisation document.
     pub(super) fn check(&self) -> Result<String, ConfigError> {
         let prefix = self.id.replace(['/', '.'], "-");
         // `__` separates server from tool, and `mcli` names are our own.

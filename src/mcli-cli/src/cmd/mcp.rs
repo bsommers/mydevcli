@@ -31,8 +31,9 @@ pub(crate) fn run(env: &dyn Env, action: Action) -> Result<String, McliError> {
     config.user_home = env.var("HOME").map(PathBuf::from);
     config.admin = admin;
     config.start_agent = Box::new(move || hook::start(&home));
-    // No organisation configuration loader exists yet, so no server is approved;
-    // none is ever read from a repository or a local file.
+    // The approved servers come from the daemon, which alone reads the
+    // organisation bundle (ADR 0008); none is ever read from a repository or a
+    // local file.
     mcli_mcp::run_stdio(config).map_err(|e| McliError::new(ErrorCode::Io, e.to_string()))?;
     Ok(String::new())
 }

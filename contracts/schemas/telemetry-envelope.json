@@ -202,8 +202,52 @@
     "ontology_revision": {
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "digest",
+        "signer"
+      ],
+      "properties": {
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "signer": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9@_.+:/%-]{1,600}$"
+        }
+      }
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "enum": [
+              "config.applied",
+              "config.rejected"
+            ]
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "else": {
+        "properties": {
+          "bundle": false
+        }
+      }
+    }
+  ],
   "if": {
     "properties": {
       "event_type": {

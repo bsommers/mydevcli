@@ -6,10 +6,12 @@ mod doctor;
 mod lineage;
 mod mcp;
 mod ontology;
+mod org;
 mod pack;
 mod patch;
 mod paths;
 mod pattern;
+mod probe;
 mod stats;
 mod sync;
 mod telemetry;
@@ -112,6 +114,11 @@ pub enum Command {
         #[command(subcommand)]
         action: pack::Action,
     },
+    /// Publish, install and inspect the organisation configuration
+    Org {
+        #[command(subcommand)]
+        action: org::Action,
+    },
     /// See and tighten the rules in force
     Config {
         #[command(subcommand)]
@@ -206,6 +213,7 @@ impl Command {
             } => sync::sync(env, allow_downgrade, json),
             Command::Lock { update, json } => sync::lock(env, update, json),
             Command::Pack { action } => pack::run(env, action),
+            Command::Org { action } => org::run(env, action),
             Command::Init { stack, json } => sync::init(&stack, json),
             Command::Patch { action } => patch::run(env, action),
             Command::Mcp { action } => done(mcp::run(env, action)?),

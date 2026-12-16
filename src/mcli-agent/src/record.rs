@@ -38,6 +38,7 @@ fn blank(event_type: EventType, surface: &str, root: &str, concepts: Vec<String>
         concepts,
         domain_tags: Vec::new(),
         lock_digest: None,
+        bundle: None,
     }
 }
 

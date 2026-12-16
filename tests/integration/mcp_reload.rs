@@ -57,7 +57,8 @@ async fn an_upstream_list_change_is_forwarded() {
     );
     let (path, _) = upstream::script(dir.path(), "changing", &on_call);
     let mut config = mcp::config(&home, dir.path());
-    config.upstream = vec![upstream::server("up", upstream::sh(&path, None))];
+    let up = upstream::server("up", upstream::sh(&path, None));
+    config.upstream = mcli_mcp::Approved::Fixed(vec![up]);
     let mut session = mcp::connect(config, &[]).await;
     session.settle().await;
     session.call("up__echo", json!({"text": "a"})).await;

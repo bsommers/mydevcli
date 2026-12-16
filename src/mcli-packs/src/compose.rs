@@ -1,6 +1,6 @@
 //! Merging verified packs into one snapshot. Pure and order independent (G7).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use mcli_contracts::{Engine, OnUnavailable, PackClass, Rule, RuleMode};
@@ -33,6 +33,8 @@ fn priority(class: PackClass) -> u32 {
         PackClass::Security => 100,
         PackClass::Platform => 200,
         PackClass::Domain => 300,
+        // Never composed; last if it ever were.
+        PackClass::Org => u32::MAX,
     }
 }
 
@@ -76,9 +78,14 @@ impl Candidate<'_> {
 /// The snapshot and, per rule id, the pack that supplied the rule.
 pub(crate) fn merge(
     packs: &[&VerifiedPack],
+    protected: &BTreeSet<String>,
 ) -> (PolicySnapshot, Vec<Conflict>, BTreeMap<String, String>) {
     let mut by_id: BTreeMap<&str, Vec<Candidate>> = BTreeMap::new();
-    for &pack in packs {
+    // The organisation document is applied as its own layer, not as a pack.
+    for &pack in packs
+        .iter()
+        .filter(|p| p.manifest().class != PackClass::Org)
+    {
         for rule in &pack.manifest().rules {
             by_id.entry(&rule.id).or_default().push(Candidate {
                 pack,
@@ -94,11 +101,13 @@ pub(crate) fn merge(
     let mut conflicts = Vec::new();
     let mut owners = BTreeMap::new();
     for (id, mut all) in by_id {
-        // Best first: priority, then strictest mode, then higher version; name
+        // Best first: protected packs, then priority, then strictest mode, then higher version; name
         // and digest only make ties deterministic.
+        let protects = |c: &Candidate| protected.contains(c.pack.digest());
         all.sort_by(|a, b| {
-            a.priority()
-                .cmp(&b.priority())
+            protects(b)
+                .cmp(&protects(a))
+                .then_with(|| a.priority().cmp(&b.priority()))
                 .then_with(|| mode(b.rule.default_mode).cmp(&mode(a.rule.default_mode)))
                 .then_with(|| b.version.cmp(&a.version))
                 .then_with(|| a.pack.manifest().name.cmp(&b.pack.manifest().name))
@@ -106,9 +115,23 @@ pub(crate) fn merge(
         });
         let best = &all[0];
         let mut used = policy(best);
-        // Packs of equal priority may tighten one another, never loosen.
-        for other in all[1..].iter().filter(|c| c.priority() == best.priority()) {
-            let other = policy(other);
+        // Packs of equal priority may tighten one another, never loosen. A
+        // protected rule keeps its body; an unprotected pack that ranks as high
+        // or higher may only make its settings stricter.
+        let held = protects(best);
+        for candidate in &all[1..] {
+            let outsider = held && !protects(candidate);
+            let applies = match outsider {
+                true => candidate.priority() <= best.priority(),
+                false => candidate.priority() == best.priority(),
+            };
+            if !applies {
+                continue;
+            }
+            let other = policy(candidate);
+            if outsider {
+                used.mode = used.mode.max(other.mode);
+            }
             used.bypassable &= other.bypassable;
             used.downgradable &= other.downgradable;
             used.severity = stricter_severity(used.severity, other.severity);
@@ -146,7 +169,7 @@ pub(crate) fn merge(
 /// Merges packs: for one rule id the lower priority number wins; at equal
 /// priority the strictest mode, then the higher version.
 pub fn compose(packs: &[VerifiedPack]) -> (PolicySnapshot, Vec<Conflict>) {
-    let (snapshot, conflicts, _) = merge(&packs.iter().collect::<Vec<_>>());
+    let (snapshot, conflicts, _) = merge(&packs.iter().collect::<Vec<_>>(), &BTreeSet::new());
     (snapshot, conflicts)
 }
 

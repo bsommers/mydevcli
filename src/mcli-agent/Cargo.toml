@@ -19,6 +19,7 @@ mcli-lineage = { path = "../mcli-lineage" }
 mcli-packs = { path = "../mcli-packs" }
 mcli-telemetry = { path = "../mcli-telemetry" }
 rustix = { version = "1", features = ["fs", "process"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util"] }
@@ -70,3 +71,15 @@ path = "../../tests/stress/config_swap.rs"
 [[test]]
 name = "lineage_injection_forgery"
 path = "../../tests/security/lineage_injection_forgery.rs"
+
+[[test]]
+name = "agent_org"
+path = "../../tests/security/agent_org.rs"
+
+[[test]]
+name = "org_faults"
+path = "../../tests/torture/org_faults.rs"
+
+[[test]]
+name = "org_reload"
+path = "../../tests/stress/org_reload.rs"

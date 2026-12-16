@@ -1,6 +1,6 @@
 # ADR 0008: Signed organisation configuration, delivered as a pack
 
-Date: 2026-12-15 · Status: proposed (owner to confirm the questions at the end)
+Date: 2026-12-15 · Status: accepted
 
 ## Context
 The `Org` layer exists only inside `merge` (plan 08). Nothing distributes an organisation
@@ -48,8 +48,8 @@ mcp:
 ```
 
 No secrets: tokens are referenced by name and come from the keychain adapter or the token
-broker (plan 19), never from the bundle. A stdio server requires `sha256`; `unpinned: true`
-is allowed but shown by `mcli doctor`. Everything else follows the plan 09 checks
+broker (plan 19), never from the bundle. A stdio server requires `sha256`; a document without it is
+rejected. Everything else follows the plan 09 checks
 (absolute command, `https` or loopback URL, no credentials, name prefix rules).
 
 ### 2. Trust: a separate role, anchored where the assistant cannot write
@@ -62,8 +62,20 @@ is allowed but shown by `mcli doctor`. Everything else follows the plan 09 check
   file `mcli-sources.yaml` and a repo can add nothing here; an `org` role in either is
   rejected with a reason and listed (G6).
 - Provisioning the file is the administrator's job (package, MDM, config management).
-  `mcli org trust --file org.yaml` installs it and needs root. There is no key in the binary.
+  `mcli org trust --file org.yaml` installs it and needs root. It does not follow a link, takes
+  only a file owned by root, the caller or the `sudo` caller, and reports a parse error by line and
+  column without quoting the file. There is no key in the binary.
+- The installed file is refused, so the state is strict, unless `/proc/self/uid_map` is the
+  identity `0 0 4294967295`: inside a user namespace a user can mount a file of their own that
+  looks like root's. Rootless containers therefore get the strict state. No file is still no layer.
 - Without the file there is no org layer, as today. `mcli doctor` says so.
+- The system file also anchors `require_packs` (G3). A required pack counts only if its installed
+  bundle verifies, unexpired, with a key in that file holding the `packs` role; the user's trust alone would
+  let a self-signed pack of the same name stand in. Otherwise it is in `missing_packs` and the
+  configuration is degraded, in the strict state too. Such a key makes no pack trusted: loading
+  still needs the key in the configured pack trust. Its rules take precedence over every pack that
+  is not so vouched for, which can only make their settings stricter, never replace their body.
+  Expiry does not remove that precedence: an expired required pack is stale, not replaceable.
 
 ### 3. Delivery through sync
 `mcli sync` reads the org source from the system file, fetches the bundle (directory, `https`),
@@ -85,12 +97,22 @@ approved servers. The strict state is therefore the safe default.
 |---|---|
 | No system file | no org layer; as today |
 | File says `required`, bundle missing, unreadable, expired or failing verification | org layer drops to the strict state: no loosening, no upstream server, `require_packs` still enforced from the last verified copy if there is one; `degraded: org-config`; `config.rejected` event |
+| `required: false`, no bundle ever accepted under that name | no org layer |
+| `required: false`, an accepted bundle then missing or unusable | the strict state, as above: `required` excuses never having had one, not losing it |
+| The org layer goes out of force altogether (system file removed or renamed) | `config.rejected` event naming the bundle lost |
 | Bundle replaced by an older signed one | refused: lower `sequence` or below `min_version`; replay is bounded by `expires` (publisher should use 30 days or less) |
 | Bundle deleted from the cache | same as missing; next `sync` restores |
 | Bad document in a new version | last good revision stays; error shown (08-TC-04 behaviour), but only until it expires |
 
 The highest `sequence` seen is kept in the user's home, so a same-user process can lower it.
 The system file's `min_version` and the expiry are the defence the assistant cannot edit.
+
+The record of what was accepted is there too. The kept `require_packs` is therefore the union of
+the recorded list and the lists of the cached bundles (the recorded digest and the installed one)
+that an `org` key signed, expired or not, so editing the record removes nothing. A process that
+deletes both the record and the cached bundle, then restarts the daemon, leaves a machine that
+looks never synced: strict with no requirements when `required`, no org layer when not. Only
+`required: true` and `min_version` hold against that.
 
 ### 6. Visibility
 `config.applied` and `config.rejected` carry bundle digest, sequence and signer identity,
@@ -148,10 +170,8 @@ Windows and macOS system paths (Linux first), M-of-N signing, keyless identities
 the keychain adapter for tokens, revocation faster than `expires`, clock tampering (expiry uses
 the local clock, as for packs).
 
-## Questions for the owner
-1. System file path and root-ownership requirement as the only anchor. Acceptable for a
-   single-user developer machine, where the owner is not root? Alternative: user-owned file,
-   weaker against the assistant.
-2. Require `sha256` on every stdio server (recommended), or allow unpinned with a warning?
-3. Maximum `expires` the agent accepts for an org bundle (recommended 30 days).
-4. Build M-of-N signing now (two admins sign) or after the first org uses this?
+## Owner answers (2026-12-15: recommendations accepted)
+1. The root-owned system file is the only anchor, also on a single-user machine.
+2. Every stdio server requires `sha256`; there is no `unpinned` option.
+3. The agent refuses an org bundle whose `expires` is more than 30 days ahead, or absent.
+4. M-of-N signing is deferred until an organisation uses this.

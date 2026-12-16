@@ -79,6 +79,7 @@ fn publish(world: &World, home: &Path, name: &str, src: &Path) {
             identity: "org@test".into(),
             issuer: None,
             key: Some(world.key.public_key()),
+            roles: vec![mcli_packs::Role::Packs],
         }],
     };
     let store = Store::new(home);

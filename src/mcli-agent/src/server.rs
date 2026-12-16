@@ -397,6 +397,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/v1/mcp/events", post(proxied))
         .route("/v1/lineage/{*reference}", get(lineage_of))
         .route("/v1/config", get(config))
+        .route("/v1/org/mcp", get(org_mcp))
         .route(
             "/v1/config/local/{*key}",
             put(set_config).delete(unset_config),
@@ -852,6 +853,9 @@ fn judged(
     if settings.error().is_some() {
         degraded.push("local-config");
     }
+    if settings.org_degraded() {
+        degraded.push("org-config");
+    }
     match mcli_config::file::repo(Path::new(&request.workspace_root)) {
         Some(Ok(repo)) if !repo.doc.rules.is_empty() => {
             snapshot = Arc::new(mcli_config::merge(&snapshot, &[repo]).snapshot);
@@ -914,6 +918,37 @@ fn noted(settings: &Settings, sink: Option<&dyn EventSink>) {
         let applied = change == Change::Applied;
         sink.emit(record::configured(applied, &settings.host().snapshot()));
     }
+    noted_org(settings, sink);
+}
+
+/// Records organisation changes. An event names the bundle by digest, sequence
+/// and signer; never its content, nor why it was refused.
+pub(crate) fn noted_org(settings: &Settings, sink: Option<&dyn EventSink>) {
+    for change in settings.take_org_changes() {
+        let Some(sink) = sink else { continue };
+        let applied = change.change == Change::Applied;
+        let mut event = record::configured(applied, &settings.host().snapshot());
+        if let Some(bundle) = &change.bundle {
+            event.config_revision.clone_from(&bundle.digest);
+        }
+        event.bundle = change.bundle;
+        sink.emit(event);
+    }
+}
+
+/// The approved upstream servers, for `mcli mcp serve`.
+async fn org_mcp(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+) -> Response {
+    let _busy = activity.busy();
+    let (settings, sink) = (app.settings.clone(), app.sink.clone());
+    tokio::task::spawn_blocking(move || {
+        noted(&settings, sink.as_deref());
+        Json(settings.org_mcp(SystemTime::now())).into_response()
+    })
+    .await
+    .unwrap_or_else(|_| internal())
 }
 
 #[derive(serde::Deserialize)]
@@ -1038,7 +1073,7 @@ fn own_health(app: &App) -> HealthReport {
 }
 
 /// UTC to the second; the days-to-date step is Howard Hinnant's `civil_from_days`.
-fn rfc3339(time: SystemTime) -> String {
+pub(crate) fn rfc3339(time: SystemTime) -> String {
     let secs = time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (days, rest) = (secs / 86_400, secs % 86_400);
     let z = days + 719_468;

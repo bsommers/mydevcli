@@ -58,6 +58,10 @@ name = "packs_cli"
 path = "../../tests/integration/packs_cli.rs"
 
 [[test]]
+name = "org_cli"
+path = "../../tests/integration/org_cli.rs"
+
+[[test]]
 name = "patch_apply"
 path = "../../tests/security/patch_apply.rs"
 
@@ -97,18 +101,23 @@ mcli-inject = { path = "../mcli-inject" }
 mcli-lineage = { path = "../mcli-lineage" }
 mcli-mcp = { path = "../mcli-mcp" }
 mcli-packs = { path = "../mcli-packs" }
-rustix = { version = "1", features = ["process"] }
+reqwest = { version = "0.13", default-features = false }
+rustix = { version = "1", features = ["fs", "process"] }
+semver = "1"
 mcli-ontology = { path = "../mcli-ontology" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+serde_norway = "0.9"
 sha2 = "0.11"
 mcli-telemetry = { path = "../mcli-telemetry" }
+tokio = { version = "1", features = ["process", "rt", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "process", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "net", "process", "rt-multi-thread"] }
 
 [[test]]
 name = "inject_policy"

@@ -6,11 +6,14 @@
 //! documents can only make a rule stricter (G3).
 
 pub mod file;
+mod org;
+
+pub use org::{parse_org, OrgDocument, MAX_ORG_BYTES};
 
 use std::collections::BTreeMap;
 use std::fmt;
 
-use mcli_contracts::OnUnavailable;
+use mcli_contracts::{OnUnavailable, RequiredPack};
 use mcli_core::Mode;
 use mcli_domain::policy::{PolicySnapshot, RulePolicy};
 use serde::de::{Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -60,6 +63,8 @@ pub struct ConfigDoc {
     /// Domain tags of a workspace.
     pub tags: Vec<String>,
     pub rules: BTreeMap<String, RuleOverride>,
+    /// Set by [`parse_org`] only; see [`required_packs`].
+    pub require_packs: Vec<RequiredPack>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -263,6 +268,16 @@ pub fn merge(base: &PolicySnapshot, layers: &[Parsed]) -> Effective {
         out.snapshot.revision = revision(&base.revision, &out);
     }
     out
+}
+
+/// The packs signed policy requires. Only the `Org` layer can name them, so no
+/// repository file, local file or workspace detection can remove one (G3).
+pub fn required_packs(layers: &[Parsed]) -> Vec<RequiredPack> {
+    layers
+        .iter()
+        .filter(|p| p.layer == Layer::Org)
+        .flat_map(|p| p.doc.require_packs.iter().cloned())
+        .collect()
 }
 
 fn mode(mode: ModeValue) -> Mode {

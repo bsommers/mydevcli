@@ -107,10 +107,11 @@ async fn proxied_tools_are_recorded_by_name_only() {
     let dir = tempfile::tempdir().unwrap();
     let (good, _) = upstream::script(dir.path(), "good", upstream::ECHO_OK);
     let mut config = w.config();
-    config.upstream = vec![upstream::server("up", upstream::sh(&good, None))];
+    let mut approved = vec![upstream::server("up", upstream::sh(&good, None))];
     let mut changed = upstream::server("moved", upstream::sh(&good, None));
     changed.tools[0].digest = format!("sha256:{}", "0".repeat(64));
-    config.upstream.push(changed);
+    approved.push(changed);
+    config.upstream = mcli_mcp::Approved::Fixed(approved);
     let session = mcp::connect(config, &[]).await;
 
     let tools = session.client.list_tools(None).await.unwrap();

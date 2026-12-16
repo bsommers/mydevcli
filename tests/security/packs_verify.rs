@@ -69,6 +69,7 @@ fn keyless_trust_entries_never_verify_anything() {
             identity: "ci@org".into(),
             issuer: Some("https://issuer.invalid".into()),
             key: None,
+            roles: vec![mcli_packs::Role::Packs],
         }],
     };
     assert_eq!(trust.unsupported(), vec!["ci@org".to_string()]);
@@ -81,6 +82,7 @@ fn keyless_trust_entries_never_verify_anything() {
             identity: "ci@org".into(),
             issuer: Some("https://issuer.invalid".into()),
             key: Some(SigningKey::generate().unwrap().public_key()),
+            roles: vec![mcli_packs::Role::Packs],
         }],
     };
     assert_eq!(both.unsupported(), vec!["ci@org".to_string()]);

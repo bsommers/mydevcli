@@ -7,7 +7,7 @@ use std::fmt;
 use std::io::Read;
 use std::path::Path;
 
-use mcli_contracts::{decode, Kind, Pack};
+use mcli_contracts::{decode, Kind, Pack, PackClass};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -21,6 +21,8 @@ const MAX_EXPANDED: u64 = 64 * 1024 * 1024;
 const MAX_FILE: u64 = 8 * 1024 * 1024;
 const MAX_ENTRIES: usize = 4096;
 pub(crate) const MANIFEST: &str = "mcli-pack.yaml";
+/// The one document of a pack of class `org` (ADR 0008).
+pub(crate) const ORG_CONFIG: &str = "org-config.yaml";
 pub(crate) const EXTENSION: &str = "mcpack";
 
 /// The signature over a statement naming the archive.
@@ -52,6 +54,15 @@ impl Bundle {
     /// The content digest the lock pins. Re-signing does not change it.
     pub fn digest(&self) -> String {
         format!("sha256:{}", hex(&Sha256::digest(&self.archive)))
+    }
+
+    /// The manifest and organisation document inside, if this is a bundle of
+    /// class `org`, and unverified: for a publisher's checks. Whatever enforces
+    /// the document goes through [`crate::SystemOrg::verify`].
+    pub fn org_config(&self) -> Result<Option<(Pack, Vec<u8>)>, String> {
+        let mut files = unpack(&self.archive)?;
+        let pack = manifest(&files)?;
+        Ok(files.remove(ORG_CONFIG).map(|document| (pack, document)))
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
@@ -177,6 +188,12 @@ pub(crate) fn manifest(files: &BTreeMap<String, Vec<u8>>) -> Result<Pack, String
         format!("{MANIFEST}: {}", faults.join("; "))
     })?;
     semver::Version::parse(&pack.version).map_err(|e| format!("version: {e}"))?;
+    match (pack.class == PackClass::Org, files.contains_key(ORG_CONFIG)) {
+        (true, false) => return Err(format!("a pack of class org needs {ORG_CONFIG}")),
+        (false, true) => return Err(format!("only a pack of class org may carry {ORG_CONFIG}")),
+        (true, true) => org_only(&pack, files)?,
+        (false, false) => {}
+    }
     for rule in &pack.rules {
         for path in std::iter::once(&rule.source).chain(rule.remediation.as_ref()) {
             if !files.contains_key(path) {
@@ -196,6 +213,27 @@ pub(crate) fn manifest(files: &BTreeMap<String, Vec<u8>>) -> Result<Pack, String
         }
     }
     Ok(pack)
+}
+
+/// An org pack is its manifest, the document and the build graph, so nothing
+/// else rides on the key that may approve programs (ADR 0008).
+fn org_only(pack: &Pack, files: &BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    for (field, set) in [
+        ("mcp_bindings", !pack.mcp_bindings.is_empty()),
+        ("targeting", pack.targeting.is_some()),
+        ("domains", !pack.domains.is_empty()),
+    ] {
+        if set {
+            return Err(format!("a pack of class org carries no {field}"));
+        }
+    }
+    match files
+        .keys()
+        .find(|p| ![MANIFEST, ORG_CONFIG, prov::PROV].contains(&p.as_str()))
+    {
+        Some(extra) => Err(format!("a pack of class org may not carry {extra:?}")),
+        None => Ok(()),
+    }
 }
 
 #[derive(Debug)]

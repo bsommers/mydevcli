@@ -96,9 +96,13 @@ Built: `mcli-inject` (shared by `mcli pattern inject`, `POST /v1/patterns/inject
 
 ### Gaps
 
-- No organisation configuration loader and no OS keychain, so `mcli mcp serve` starts with an
-  empty approved list: the proxy is exercised by tests only. Servers are never read from a
-  repository or a local file.
+- The approved list comes from the signed organisation bundle through the daemon
+  (`GET /v1/org/mcp`, [ADR 0008](../docs/adr/0008-signed-org-config.md)), on Linux only; without
+  `/etc/mcli/org.yaml` it is empty. Servers are never read from a repository or a local file.
+- No OS keychain or token broker, so an HTTP server that needs a token cannot be used.
+- The server's own rule view has no org layer.
+- The daemon socket belongs to the user, so a same-user process could answer `/v1/org/mcp`.
+- No end-to-end test of an approved server with a signed bundle through the real binaries.
 - No loopback HTTP transport (and so no per-session token or `Origin` check). Only protocol
   revisions with an `initialize` handshake are offered.
 - A digest pin covers the command file only, not its arguments, interpreter targets or

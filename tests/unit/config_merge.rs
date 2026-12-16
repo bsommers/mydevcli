@@ -145,3 +145,61 @@ fn a_document_that_cannot_be_read_as_config_is_an_error() {
         assert!(parse(Layer::Local, text.as_bytes()).is_err(), "{text:?}");
     }
 }
+
+// 08-TC-15: org may loosen; repo and local then only tighten what org left.
+#[test]
+fn org_loosens_and_the_others_tighten_only_from_there() {
+    let base = base(RulePolicy {
+        mode: Mode::Enforce,
+        on_unavailable: OnUnavailable::FailClosed,
+        ..RulePolicy::default()
+    });
+    let org = mcli_config::parse_org(
+        b"apiVersion: mcli/v1\nkind: OrgConfig\nsequence: 1\n\
+          rules: {sec/a: {mode: warn, on_unavailable: warn, bypassable: true, downgradable: true}}\n\
+          require_packs: [{name: org-security, min_version: 2.1.0}]\n",
+    )
+    .unwrap()
+    .layer;
+    let looser = "rules: {sec/a: {mode: off, on_unavailable: skip}}\nrequire_packs: []";
+    let layers = [
+        doc(Layer::Local, looser),
+        doc(Layer::Repo, looser),
+        org.clone(),
+    ];
+    let effective = merge(&base, &layers);
+    let rule = &effective.snapshot.rules["sec/a"];
+    assert_eq!(rule.mode, Mode::Warn);
+    assert_eq!(rule.on_unavailable, OnUnavailable::Warn);
+    assert!(rule.bypassable && rule.downgradable);
+    for field in ["mode", "on_unavailable", "bypassable", "downgradable"] {
+        assert_eq!(
+            effective.set_by[&format!("rules.sec/a.{field}")],
+            Layer::Org
+        );
+    }
+    for layer in [Layer::Repo, Layer::Local] {
+        for key in [
+            "rules.sec/a.mode",
+            "rules.sec/a.on_unavailable",
+            "require_packs",
+        ] {
+            let refused = |r: &mcli_config::Rejection| r.layer == layer && r.key == key;
+            assert!(effective.rejected.iter().any(refused), "{layer:?} {key}");
+        }
+    }
+    let required = mcli_config::required_packs(&layers);
+    assert_eq!(required.len(), 1);
+    assert_eq!(required[0].name, "org-security");
+
+    // Between what org allows and what the packs had is a tightening.
+    let local = doc(
+        Layer::Local,
+        "rules: {sec/a: {mode: enforce, bypassable: false}}",
+    );
+    let effective = merge(&base, &[org, local]);
+    assert_eq!(effective.snapshot.rules["sec/a"].mode, Mode::Enforce);
+    assert!(!effective.snapshot.rules["sec/a"].bypassable);
+    assert_eq!(effective.set_by["rules.sec/a.mode"], Layer::Local);
+    assert_eq!(effective.set_by["rules.sec/a.on_unavailable"], Layer::Org);
+}

@@ -32,6 +32,7 @@ pub fn event(n: u32) -> RawEvent {
         concepts: vec!["dev:hook-evaluation".into()],
         domain_tags: Vec::new(),
         lock_digest: None,
+        bundle: None,
     }
 }
 

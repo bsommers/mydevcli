@@ -6,13 +6,14 @@ use std::time::{Duration, SystemTime};
 use mcli_core::{ErrorCode, McliError, McliHome};
 use mcli_domain::host::{EvaluatorHost, HostLimits};
 use mcli_domain::policy::PolicySnapshot;
-use mcli_telemetry::{Options, Recorder, Shipper};
+use mcli_telemetry::{EventSink, Options, Recorder, Shipper};
 use tokio::signal::unix::{signal, SignalKind};
 
 use crate::auth::SystemPeer;
 use crate::lifecycle::Instance;
 use crate::lineage::Feed;
-use crate::server::{serve_daemon, ServerConfig, MAX_BODY};
+use crate::org::OrgSource;
+use crate::server::{noted_org, serve_daemon, ServerConfig, MAX_BODY};
 use crate::settings::Settings;
 
 /// How soon a `mcli sync` takes effect.
@@ -50,14 +51,22 @@ fn log_panics() {
 }
 
 /// Picks up what `mcli sync` activated, and lets packs go stale or expire.
-fn reload(settings: Arc<Settings>, home: McliHome, feed: Arc<Feed>, mut clean: bool) {
+fn reload(
+    settings: Arc<Settings>,
+    feed: Arc<Feed>,
+    sink: Arc<dyn EventSink>,
+    mut org: OrgSource,
+    mut clean: bool,
+) {
     let spawned = std::thread::Builder::new()
         .name("mcli-reload".into())
         .spawn(move || loop {
             std::thread::sleep(RELOAD_EVERY);
-            for graph in crate::rules::refresh(&settings, &home, SystemTime::now(), &mut clean) {
+            let now = SystemTime::now();
+            for graph in org.refresh(&settings, now, &mut clean) {
                 feed.graph(graph);
             }
+            noted_org(&settings, Some(sink.as_ref()));
         });
     if let Err(e) = spawned {
         tracing::warn!(error = %e, "rules will not reload until the daemon restarts");
@@ -98,13 +107,17 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         let settings = Arc::new(Settings::new(Arc::clone(&host), Some(home)));
         // Loaded and compiled before serving, so no hook sees an empty rule set.
         let mut clean = false;
-        for graph in crate::rules::refresh(&settings, home, SystemTime::now(), &mut clean) {
+        let mut org = OrgSource::system(home);
+        let now = SystemTime::now();
+        for graph in org.refresh(&settings, now, &mut clean) {
             feed.graph(graph);
         }
+        noted_org(&settings, Some(recorder.as_ref()));
         reload(
             Arc::clone(&settings),
-            home.clone(),
             Arc::clone(&feed),
+            recorder.clone(),
+            org,
             clean,
         );
         let config = ServerConfig {

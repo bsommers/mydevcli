@@ -7,8 +7,8 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mcli_contracts::{
-    base_iri, EventType, Metrics, Provenance, Registry, TelemetryActor, TelemetryEnvelope,
-    TelemetryWorkspace,
+    base_iri, EventType, Metrics, Provenance, Registry, TelemetryActor, TelemetryBundle,
+    TelemetryEnvelope, TelemetryWorkspace,
 };
 use mcli_core::{Decision, Env, Mode};
 use serde_json::{json, Value};
@@ -46,6 +46,8 @@ pub struct RawEvent {
     pub concepts: Vec<String>,
     pub domain_tags: Vec<String>,
     pub lock_digest: Option<String>,
+    /// The organisation bundle of a `config.*` event.
+    pub bundle: Option<TelemetryBundle>,
 }
 
 /// One version of a file, as the agent saw it.
@@ -139,6 +141,18 @@ fn is_digest(s: &str) -> bool {
     s.strip_prefix("sha256:").is_some_and(|h| is_hex(h, 64))
 }
 
+/// A publisher's identity with anything unusual percent-encoded.
+fn identity(text: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"@_.+:/-".contains(&b);
+    text.bytes()
+        .take(200)
+        .map(|b| match plain(b) {
+            true => char::from(b).to_string(),
+            false => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 /// RFC 3339 in UTC to the millisecond.
 pub(crate) fn rfc3339(time: SystemTime) -> String {
     let since = time.duration_since(UNIX_EPOCH).unwrap_or_default();
@@ -195,6 +209,7 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
         concepts,
         domain_tags,
         lock_digest,
+        bundle,
     } = raw;
 
     let event_id = random_hex(16);
@@ -338,6 +353,17 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
         pattern_id: pattern_id.filter(|p| is_rule_id(p)),
     });
 
+    let config = matches!(
+        event_type,
+        EventType::ConfigApplied | EventType::ConfigRejected
+    );
+    let bundle = bundle
+        .filter(|b| config && is_digest(&b.digest) && !b.signer.is_empty())
+        .map(|b| TelemetryBundle {
+            signer: identity(&b.signer),
+            ..b
+        });
+
     TelemetryEnvelope {
         api_version: "v1".into(),
         event_id,
@@ -369,5 +395,6 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
         provenance: Provenance { context, graph },
         concepts,
         ontology_revision,
+        bundle,
     }
 }

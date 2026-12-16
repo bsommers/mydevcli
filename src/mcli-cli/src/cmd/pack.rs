@@ -57,11 +57,11 @@ pub enum Action {
     },
 }
 
-fn failed(path: &Path, why: impl std::fmt::Display) -> McliError {
+pub(super) fn failed(path: &Path, why: impl std::fmt::Display) -> McliError {
     McliError::new(ErrorCode::Io, format!("{}: {why}", path.display()))
 }
 
-fn read_bundle(path: &Path) -> Result<Vec<u8>, McliError> {
+pub(super) fn read_bundle(path: &Path) -> Result<Vec<u8>, McliError> {
     // Opening a pipe would block.
     if !fs::metadata(path).map_err(|e| failed(path, e))?.is_file() {
         return Err(failed(path, "not a regular file"));
@@ -73,7 +73,7 @@ fn read_bundle(path: &Path) -> Result<Vec<u8>, McliError> {
     Ok(bytes)
 }
 
-fn output(as_json: bool, about: Value, text: String) -> Outcome {
+pub(super) fn output(as_json: bool, about: Value, text: String) -> Outcome {
     Outcome::success(if as_json { format!("{about}\n") } else { text })
 }
 
@@ -123,7 +123,7 @@ fn keygen(out: &Path, as_json: bool) -> Result<Outcome, McliError> {
 }
 
 /// Unix seconds for `--expires`.
-fn expiry(text: &str, now: u64) -> Result<u64, McliError> {
+pub(super) fn expiry(text: &str, now: u64) -> Result<u64, McliError> {
     let number = |n: &str| n.parse::<u64>().ok();
     let after = |n: &str, unit: u64| number(n)?.checked_mul(unit)?.checked_add(now);
     let at = if let Some(days) = text.strip_suffix('d') {
@@ -139,7 +139,7 @@ fn expiry(text: &str, now: u64) -> Result<u64, McliError> {
     })
 }
 
-fn sign(
+pub(super) fn sign(
     path: &Path,
     key: &Path,
     expires: Option<&str>,
@@ -177,8 +177,17 @@ fn sign(
 }
 
 fn verify(env: &dyn Env, path: &Path, as_json: bool) -> Result<Outcome, McliError> {
+    let bytes = read_bundle(path)?;
+    let org = Bundle::from_bytes(&bytes).and_then(|b| b.org_config());
+    if matches!(org, Ok(Some(_))) {
+        return Err(failed(
+            path,
+            "an organisation bundle, which pack trust never verifies: it needs a key with the `org` role",
+        )
+        .hint("use `mcli org verify`"));
+    }
     let trust = sources(&McliHome::resolve(env)?)?.trust_root();
-    let pack = VerifiedPack::verify(&read_bundle(path)?, &trust, SystemTime::now())
+    let pack = VerifiedPack::verify(&bytes, &trust, SystemTime::now())
         .map_err(|e| failed(path, e).hint("check `trust` in mcli-sources.yaml"))?;
     let signer = &pack.signer().identity;
     Ok(output(

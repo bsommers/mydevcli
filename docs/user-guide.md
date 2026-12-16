@@ -29,6 +29,8 @@ Follow [GETTING_STARTED.md](GETTING_STARTED.md): prerequisites, build, verify, f
 - Starting and stopping the agent: [running.md](running.md#agent-daemon)
 - Git and Claude Code hooks: [running.md](running.md#hooks)
 - Local telemetry: [running.md](running.md#telemetry)
+- Organisation configuration, for publishers, administrators and developers:
+  [running.md](running.md#organisation-configuration)
 - Pack and lock formats: [contracts.md](contracts.md)
 
 ## Troubleshooting & FAQ

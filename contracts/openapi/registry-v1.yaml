@@ -75,7 +75,8 @@
                   "enum": [
                     "security",
                     "platform",
-                    "domain"
+                    "domain",
+                    "org"
                   ]
                 },
                 "digest": {

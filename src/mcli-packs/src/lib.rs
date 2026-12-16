@@ -9,10 +9,12 @@ mod bundle;
 mod compose;
 mod config;
 mod files;
+mod org;
 mod prov;
 mod sign;
 mod source;
 mod store;
+mod system;
 mod workspace;
 
 /// Trust roots and pack sources, in the mcli home and never in a repository.
@@ -23,8 +25,11 @@ pub const MAX_AGE: std::time::Duration = std::time::Duration::from_secs(7 * 24 *
 
 pub use bundle::{build, build_at, bundle_file_name, BuildError, Bundle, MAX_BUNDLE_BYTES};
 pub use compose::{compose, Conflict, ConflictKind};
-pub use config::{ConfigError, SourceSpec, SourcesConfig, TrustEntry, TrustRoot};
+pub use config::{
+    ConfigError, RejectedTrust, Role, SourceSpec, SourcesConfig, TrustEntry, TrustRoot,
+};
 pub use mcli_contracts::Pin;
+pub use org::{OrgBundle, OrgError, OrgSyncReport, ORG_MAX_EXPIRY};
 pub use sign::{
     Ed25519Verifier, KeyError, SignError, Signer, SigningKey, VerifiedPack, Verifier, VerifyError,
 };
@@ -33,4 +38,5 @@ pub use store::{
     Active, FailureKind, LoadError, LoadOptions, PackChange, PackFailure, Store, SyncError,
     SyncOptions, SyncReport, Update,
 };
+pub use system::{SystemError, SystemOrg, SYSTEM_FILE};
 pub use workspace::{detect_workspace, init_stack, InitError, Workspace};

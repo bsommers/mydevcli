@@ -29,6 +29,41 @@ pub struct TrustEntry {
     pub issuer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// What the key may sign. `org` is granted only by the system file.
+    #[serde(default = "packs_only")]
+    pub roles: Vec<Role>,
+}
+
+fn packs_only() -> Vec<Role> {
+    vec![Role::Packs]
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// Rule, pattern and domain packs.
+    Packs,
+    /// The organisation document (ADR 0008).
+    Org,
+}
+
+/// A trust entry that verifies nothing, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RejectedTrust {
+    pub identity: String,
+    /// `org-role`, `unsupported` or `no-role`.
+    pub kind: &'static str,
+    pub reason: String,
+}
+
+impl TrustEntry {
+    /// The public key, when the entry has a readable one and no issuer.
+    pub(crate) fn public_key(&self) -> Option<Vec<u8>> {
+        match (&self.issuer, &self.key) {
+            (None, Some(key)) => public_key_bytes(key),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -36,23 +71,55 @@ pub struct TrustRoot {
     pub entries: Vec<TrustEntry>,
 }
 
+/// Trust from user or org configuration. It verifies packs and never the
+/// organisation document: that trust is [`crate::SystemOrg`]'s alone.
 impl TrustRoot {
-    /// Entries that can verify: a readable key and no issuer.
+    /// Entries that can verify a pack. One that claims `org` is refused whole.
     pub(crate) fn usable(&self) -> impl Iterator<Item = (&str, Vec<u8>)> {
         self.entries
             .iter()
-            .filter_map(|e| match (&e.issuer, &e.key) {
-                (None, Some(key)) => Some((e.identity.as_str(), public_key_bytes(key)?)),
-                _ => None,
-            })
+            .filter(|e| e.roles.contains(&Role::Packs) && !e.roles.contains(&Role::Org))
+            .filter_map(|e| Some((e.identity.as_str(), e.public_key()?)))
     }
 
-    /// Identities of entries that never verify anything, to be reported (G6).
-    pub fn unsupported(&self) -> Vec<String> {
+    /// Entries that never verify anything, to be reported (G6).
+    pub fn rejected(&self) -> Vec<RejectedTrust> {
         self.entries
             .iter()
-            .filter(|e| e.issuer.is_some() || e.key.as_deref().and_then(public_key_bytes).is_none())
-            .map(|e| e.identity.clone())
+            .filter_map(|e| {
+                let (kind, reason) = if e.roles.contains(&Role::Org) {
+                    let why = format!("only {} may grant the `org` role", crate::SYSTEM_FILE);
+                    ("org-role", why)
+                } else if e.public_key().is_none() {
+                    ("unsupported", "an issuer, or no readable key".into())
+                } else if e.roles.is_empty() {
+                    ("no-role", "no role is listed".into())
+                } else {
+                    return None;
+                };
+                Some(RejectedTrust {
+                    identity: e.identity.clone(),
+                    kind,
+                    reason,
+                })
+            })
+            .collect()
+    }
+
+    /// Identities of entries with an issuer or a bad key.
+    pub fn unsupported(&self) -> Vec<String> {
+        self.rejected()
+            .into_iter()
+            .filter(|r| r.kind == "unsupported")
+            .map(|r| r.identity)
+            .collect()
+    }
+
+    /// `trust:<identity>:<kind>` for every rejected entry.
+    pub(crate) fn degraded(&self) -> Vec<String> {
+        self.rejected()
+            .iter()
+            .map(|r| format!("trust:{}:{}", r.identity, r.kind))
             .collect()
     }
 }

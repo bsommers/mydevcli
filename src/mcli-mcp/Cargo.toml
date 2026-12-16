@@ -56,6 +56,10 @@ name = "mcp_server"
 path = "../../tests/integration/mcp_server.rs"
 
 [[test]]
+name = "mcp_org"
+path = "../../tests/integration/mcp_org.rs"
+
+[[test]]
 name = "mcp_reload"
 path = "../../tests/integration/mcp_reload.rs"
 

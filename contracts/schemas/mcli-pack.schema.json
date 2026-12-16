@@ -32,7 +32,8 @@
       "enum": [
         "security",
         "platform",
-        "domain"
+        "domain",
+        "org"
       ]
     },
     "domains": {

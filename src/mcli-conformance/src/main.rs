@@ -95,6 +95,15 @@ fn validate_pack(dir: &Path) -> Result<Vec<Fault>, String> {
         return Ok(faults);
     };
     faults.extend(Registry::builtin().check_document(Kind::Pack, &pack));
+    if pack["class"] == "org" {
+        faults.push(Fault {
+            field: "/class".into(),
+            message: "an organisation source: check it with `mcli org build`, \
+                      and a bundle with `mcli org verify`"
+                .into(),
+        });
+        return Ok(faults);
+    }
     for (list, keys) in [
         ("rules", ["source", "remediation"]),
         ("patterns", ["params", "files"]),
@@ -141,6 +150,7 @@ fn compile_rules(root: &Path) -> Vec<Fault> {
                     identity: "validate-pack".into(),
                     issuer: None,
                     key: Some(key.public_key()),
+                    roles: vec![mcli_packs::Role::Packs],
                 }],
             };
             let bytes = bundle

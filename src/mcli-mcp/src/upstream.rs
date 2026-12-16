@@ -3,7 +3,7 @@
 //!
 //! The approved list is the whole authority. Nothing here reads a
 //! configuration file; the caller builds [`ApprovedServer`] values from signed
-//! org configuration. What an upstream sends back is data: it is bounded,
+//! org configuration, and replaces the list when that changes. What an upstream sends back is data: it is bounded,
 //! compared with the approved digest and passed on, never acted on.
 
 mod approved;
@@ -11,7 +11,7 @@ mod connection;
 mod pinned;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use rmcp::model::{CallToolRequestParams, CallToolResult, JsonObject, Tool};
 use tokio::sync::{watch, Mutex};
@@ -116,11 +116,15 @@ struct Server {
     connection: Mutex<Option<Arc<Connection>>>,
 }
 
+/// By tool-name prefix.
+type Servers = BTreeMap<String, Arc<Server>>;
+
 struct Inner {
-    servers: BTreeMap<String, Arc<Server>>,
+    servers: RwLock<Servers>,
     tokens: Arc<dyn TokenSource>,
     events: Arc<dyn EventSink>,
-    /// Bumped when a connected server says its tool list changed.
+    /// Bumped when the approved list is replaced, or a connected server says
+    /// its tool list changed.
     changed: watch::Sender<()>,
 }
 
@@ -137,22 +141,9 @@ impl Upstreams {
         tokens: Arc<dyn TokenSource>,
         events: Arc<dyn EventSink>,
     ) -> Result<Self, ConfigError> {
-        let mut servers = BTreeMap::new();
-        for approved in approved {
-            let prefix = approved.check()?;
-            let id = approved.id.clone();
-            let server = Server {
-                approved,
-                prefix: prefix.clone(),
-                connection: Mutex::new(None),
-            };
-            if servers.insert(prefix, Arc::new(server)).is_some() {
-                return Err(ConfigError::Duplicate(id));
-            }
-        }
         Ok(Upstreams {
             inner: Arc::new(Inner {
-                servers,
+                servers: RwLock::new(build(approved, &Servers::new())?),
                 tokens,
                 events,
                 changed: watch::Sender::new(()),
@@ -160,7 +151,33 @@ impl Upstreams {
         })
     }
 
-    /// Told each time a connected server announces that its tools changed.
+    /// Puts another approved list in force for every later operation. A server
+    /// whose entry is unchanged keeps its connection; any other is dropped,
+    /// which stops a stdio child. A refused list leaves nothing approved.
+    pub fn replace(&self, approved: Vec<ApprovedServer>) -> Result<(), ConfigError> {
+        let mut servers = self
+            .inner
+            .servers
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (next, outcome) = match build(approved, &servers) {
+            Ok(next) => (next, Ok(())),
+            Err(refused) => (Servers::new(), Err(refused)),
+        };
+        let same = next.len() == servers.len()
+            && next
+                .values()
+                .zip(servers.values())
+                .all(|(a, b)| Arc::ptr_eq(a, b));
+        if !same {
+            *servers = next;
+            self.inner.changed.send_replace(());
+        }
+        outcome
+    }
+
+    /// Told each time the approved list is replaced by a different one, or a
+    /// connected server announces that its tools changed.
     pub fn changes(&self) -> watch::Receiver<()> {
         self.inner.changed.subscribe()
     }
@@ -168,9 +185,10 @@ impl Upstreams {
     /// Which of the server ids a pack's `mcp_bindings` name are approved. A
     /// pack can point at a server; it cannot add one.
     pub fn suggested<'a>(&self, bindings: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+        let servers = self.inner.servers();
         bindings
             .into_iter()
-            .filter(|id| self.inner.servers.values().any(|s| s.approved.id == *id))
+            .filter(|id| servers.values().any(|s| s.approved.id == *id))
             .collect()
     }
 
@@ -178,8 +196,8 @@ impl Upstreams {
     /// timeout at most and hides no other.
     pub async fn list_tools(&self) -> Listing {
         let mut tasks = JoinSet::new();
-        for (prefix, server) in &self.inner.servers {
-            let (inner, server, prefix) = (self.inner.clone(), server.clone(), prefix.clone());
+        for (prefix, server) in self.inner.servers() {
+            let inner = self.inner.clone();
             tasks.spawn(async move { (prefix, inner.list(&server).await) });
         }
         let mut answers = BTreeMap::new();
@@ -211,17 +229,47 @@ impl Upstreams {
         let (prefix, tool) = name.split_once("__").ok_or(UpstreamError::NotApproved)?;
         let server = self
             .inner
-            .servers
+            .servers()
             .get(prefix)
+            .cloned()
             .ok_or(UpstreamError::NotApproved)?;
         if !server.approved.tools.iter().any(|t| t.name == tool) {
             return Err(UpstreamError::NotApproved);
         }
-        self.inner.call(server, tool, arguments).await
+        self.inner.call(&server, tool, arguments).await
     }
 }
 
+/// Checks `approved`, keeping each server of `current` whose entry is the same.
+fn build(approved: Vec<ApprovedServer>, current: &Servers) -> Result<Servers, ConfigError> {
+    let mut servers = Servers::new();
+    for approved in approved {
+        let prefix = approved.check()?;
+        let id = approved.id.clone();
+        let server = match current.get(&prefix) {
+            Some(server) if server.approved == approved => server.clone(),
+            _ => Arc::new(Server {
+                approved,
+                prefix: prefix.clone(),
+                connection: Mutex::new(None),
+            }),
+        };
+        if servers.insert(prefix, server).is_some() {
+            return Err(ConfigError::Duplicate(id));
+        }
+    }
+    Ok(servers)
+}
+
 impl Inner {
+    /// The list in force now; an operation keeps the servers it started with.
+    fn servers(&self) -> Servers {
+        self.servers
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     async fn list(&self, server: &Server) -> Result<(Vec<Tool>, Vec<Withheld>), UpstreamError> {
         let listed = self
             .within(server, async {

@@ -57,7 +57,16 @@ pub(crate) fn describe(response: &HookEvalResponse, note: Option<&str>) -> Strin
     let gaps: Vec<String> = response
         .degraded
         .iter()
-        .filter(|d| !["agent", "bypassed", "local-config", "repo-config"].contains(&d.as_str()))
+        .filter(|d| {
+            ![
+                "agent",
+                "bypassed",
+                "local-config",
+                "org-config",
+                "repo-config",
+            ]
+            .contains(&d.as_str())
+        })
         .map(|d| clean(d))
         .collect();
     if !gaps.is_empty() {
@@ -77,6 +86,10 @@ pub(crate) fn describe(response: &HookEvalResponse, note: Option<&str>) -> Strin
             "config.yaml is not usable; the last good one applies",
         ),
         ("repo-config", ".mcli.yaml is not usable and was ignored"),
+        (
+            "org-config",
+            "the organisation configuration is not fully in place; see `mcli org status`",
+        ),
     ] {
         if response.degraded.iter().any(|d| d == mark) {
             let _ = writeln!(out, "{line}");

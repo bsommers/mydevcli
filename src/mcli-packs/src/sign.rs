@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use mcli_contracts::Pack;
+use mcli_contracts::{Pack, PackClass};
 use ring::signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519};
 use serde::{Deserialize, Serialize};
 
@@ -25,13 +25,13 @@ const SPKI_PREFIX: [u8; 12] = [
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Statement {
+pub(crate) struct Statement {
     name: String,
     version: String,
     digest: String,
     /// Unix seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    expires: Option<u64>,
+    pub(crate) expires: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -166,6 +166,8 @@ pub enum VerifyError {
     /// The signature is for another archive.
     Digest,
     Expired,
+    /// The key may not sign a bundle of this class.
+    Role(String),
     Archive(String),
     /// The signed statement and the manifest disagree.
     Manifest(String),
@@ -179,6 +181,7 @@ impl fmt::Display for VerifyError {
             Self::Untrusted(why) => write!(f, "no trusted signature: {why}"),
             Self::Digest => f.write_str("the archive is not the one that was signed"),
             Self::Expired => f.write_str("the signature has expired"),
+            Self::Role(why) => write!(f, "wrong role: {why}"),
             Self::Archive(why) => write!(f, "rejected archive: {why}"),
             Self::Manifest(why) => write!(f, "rejected manifest: {why}"),
         }
@@ -200,8 +203,12 @@ fn unix(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Checks the signature and the digest, but not the expiry.
-fn check(b: &Bundle, trust: &TrustRoot) -> Result<(Signer, Statement), VerifyError> {
+/// The signer among `keys` of `(identity, public key)`, or `None`. Checks the
+/// signature and the digest, but not the expiry or what the key may sign.
+pub(crate) fn check<'a>(
+    b: &Bundle,
+    keys: impl IntoIterator<Item = (&'a str, Vec<u8>)>,
+) -> Result<Option<(Signer, Statement)>, VerifyError> {
     let envelope = b.signature.as_ref().ok_or(VerifyError::Unsigned)?;
     if envelope.algorithm != ALGORITHM {
         return Err(VerifyError::Untrusted(format!(
@@ -212,7 +219,7 @@ fn check(b: &Bundle, trust: &TrustRoot) -> Result<(Signer, Statement), VerifyErr
     let signature = unhex(&envelope.signature)
         .ok_or_else(|| VerifyError::Malformed("signature is not hex".into()))?;
     let message = [CONTEXT, envelope.payload.as_bytes()].concat();
-    let signer = trust.usable().find_map(|(identity, key)| {
+    let signer = keys.into_iter().find_map(|(identity, key)| {
         UnparsedPublicKey::new(&ED25519, &key)
             .verify(&message, &signature)
             .is_ok()
@@ -222,27 +229,61 @@ fn check(b: &Bundle, trust: &TrustRoot) -> Result<(Signer, Statement), VerifyErr
             })
     });
     let Some(signer) = signer else {
-        let mut why = "no configured key made this signature".to_string();
-        let unsupported = trust.unsupported();
-        if !unsupported.is_empty() {
-            why += &format!(
-                "; unsupported trust entries (issuer or bad key): {}",
-                unsupported.join(", ")
-            );
-        }
-        return Err(VerifyError::Untrusted(why));
+        return Ok(None);
     };
     let statement: Statement = serde_json::from_str(&envelope.payload)
         .map_err(|e| VerifyError::Malformed(format!("statement: {e}")))?;
     if statement.digest != b.digest() {
         return Err(VerifyError::Digest);
     }
-    Ok((signer, statement))
+    Ok(Some((signer, statement)))
+}
+
+const ORG_NEEDS_ROLE: &str = "a pack of class org needs a key with the `org` role";
+
+/// [`check`] against pack trust.
+fn check_packs(b: &Bundle, trust: &TrustRoot) -> Result<(Signer, Statement), VerifyError> {
+    if let Some(found) = check(b, trust.usable())? {
+        return Ok(found);
+    }
+    let mut why = "no configured key made this signature".to_string();
+    let rejected: Vec<String> = trust
+        .rejected()
+        .iter()
+        .map(|r| format!("{} ({})", r.identity, r.reason))
+        .collect();
+    if !rejected.is_empty() {
+        why += &format!("; rejected trust entries: {}", rejected.join(", "));
+    }
+    // Pack trust never grants `org`, so say what an org bundle would need.
+    if bundle::unpack(&b.archive)
+        .and_then(|files| bundle::manifest(&files))
+        .is_ok_and(|m| m.class == PackClass::Org)
+    {
+        return Err(VerifyError::Role(format!("{ORG_NEEDS_ROLE}; {why}")));
+    }
+    Err(VerifyError::Untrusted(why))
+}
+
+fn refuse_org(class: PackClass) -> Result<(), VerifyError> {
+    match class {
+        PackClass::Org => Err(VerifyError::Role(format!(
+            "{ORG_NEEDS_ROLE}, which only {} grants",
+            crate::SYSTEM_FILE
+        ))),
+        _ => Ok(()),
+    }
 }
 
 impl Verifier for Ed25519Verifier {
     fn verify(&self, b: &Bundle, trust: &TrustRoot) -> Result<Signer, VerifyError> {
-        let (signer, statement) = check(b, trust)?;
+        let (signer, statement) = check_packs(b, trust)?;
+        let files = bundle::unpack(&b.archive).map_err(VerifyError::Archive)?;
+        refuse_org(
+            bundle::manifest(&files)
+                .map_err(VerifyError::Manifest)?
+                .class,
+        )?;
         if statement.expires.is_some_and(|at| unix(self.now) >= at) {
             return Err(VerifyError::Expired);
         }
@@ -279,7 +320,20 @@ impl VerifiedPack {
         now: SystemTime,
     ) -> Result<Self, VerifyError> {
         let b = Bundle::from_bytes(bytes).map_err(VerifyError::Malformed)?;
-        let (signer, statement) = check(&b, trust)?;
+        let (signer, statement) = check_packs(&b, trust)?;
+        let pack = Self::assemble(&b, signer, statement, now)?;
+        refuse_org(pack.manifest.class)?;
+        Ok(pack)
+    }
+
+    /// The contents of a bundle whose signature [`check`] accepted. The caller
+    /// decides whether the key may sign this class.
+    pub(crate) fn assemble(
+        b: &Bundle,
+        signer: Signer,
+        statement: Statement,
+        now: SystemTime,
+    ) -> Result<Self, VerifyError> {
         let files = bundle::unpack(&b.archive).map_err(VerifyError::Archive)?;
         let manifest = bundle::manifest(&files).map_err(VerifyError::Manifest)?;
         if (&manifest.name, &manifest.version) != (&statement.name, &statement.version) {

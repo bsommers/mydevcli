@@ -27,10 +27,19 @@ use crate::state::{Loaded, State};
 use crate::upstream::{
     ApprovedServer, ConfigError, NoTokens, TokenSource, UpstreamError, Upstreams,
 };
-use crate::{admin, events, workspace};
+use crate::{admin, events, org, workspace};
 
 /// How often the installed packs and configuration are looked at.
 const WATCH_EVERY: Duration = Duration::from_secs(1);
+
+/// Where the approved upstream servers come from.
+pub enum Approved {
+    /// The daemon's `GET /v1/org/mcp`, asked again before each use and while
+    /// the session lasts (ADR 0008).
+    Daemon,
+    /// A list the embedding program vouches for; the daemon is not asked.
+    Fixed(Vec<ApprovedServer>),
+}
 
 /// How a server is set up. Every field comes from the person or the signed
 /// organisation configuration, never from a tool call.
@@ -43,7 +52,7 @@ pub struct Config {
     /// Offer `mcli_admin_*`.
     pub admin: bool,
     /// Approved servers from signed org configuration; nothing else is started.
-    pub upstream: Vec<ApprovedServer>,
+    pub upstream: Approved,
     pub tokens: Arc<dyn TokenSource>,
     /// Starts the daemon when a record finds none.
     pub start_agent: Box<dyn Fn() + Send + Sync>,
@@ -51,14 +60,14 @@ pub struct Config {
 }
 
 impl Config {
-    /// No admin tools, no upstream servers, no daemon start.
+    /// No admin tools, the servers the daemon approves, no daemon start.
     pub fn new(home: McliHome, cwd: PathBuf) -> Self {
         Config {
             home,
             cwd,
             user_home: None,
             admin: false,
-            upstream: Vec::new(),
+            upstream: Approved::Daemon,
             tokens: Arc::new(NoTokens),
             start_agent: Box::new(|| {}),
             watch_every: WATCH_EVERY,
@@ -74,6 +83,9 @@ struct Inner {
     watch_every: Duration,
     start_agent: Box<dyn Fn() + Send + Sync>,
     upstream: Upstreams,
+    /// Set when the daemon supplies the list; held for one refresh at a time,
+    /// so that an older answer never replaces a newer one.
+    org: Option<tokio::sync::Mutex<()>>,
     events: Arc<events::Queue>,
     state: State,
 }
@@ -326,7 +338,11 @@ impl McliServer {
     /// Fails if the approved list is unsafe. Must run inside a Tokio runtime.
     pub fn new(config: Config) -> Result<Self, ConfigError> {
         let events = Arc::new(events::Queue::default());
-        let upstream = Upstreams::new(config.upstream, config.tokens, events.clone())?;
+        let (fixed, org) = match config.upstream {
+            Approved::Daemon => (Vec::new(), Some(Default::default())),
+            Approved::Fixed(servers) => (servers, None),
+        };
+        let upstream = Upstreams::new(fixed, config.tokens, events.clone())?;
         let repo = workspace::of_cwd(&config.cwd, config.user_home.as_deref());
         Ok(McliServer {
             inner: Arc::new(Inner {
@@ -338,6 +354,7 @@ impl McliServer {
                 watch_every: config.watch_every,
                 start_agent: config.start_agent,
                 upstream,
+                org,
                 events,
             }),
         })
@@ -366,17 +383,41 @@ impl McliServer {
         .await
     }
 
+    /// Brings the approved list up to date. Returns `org-config` when the
+    /// organisation's approvals could not be had, so that no server is offered
+    /// (G6). With `start`, a missing daemon is started.
+    async fn refresh(&self, start: bool) -> Result<Option<&'static str>, ErrorData> {
+        let Some(org) = &self.inner.org else {
+            return Ok(None);
+        };
+        let _turn = org.lock().await;
+        let fetched = blocking(&self.inner, move |i| {
+            org::fetch(&i.home, start.then_some(&*i.start_agent))
+        })
+        .await?;
+        let applied = match fetched {
+            Ok(servers) => self.inner.upstream.replace(servers).is_ok(),
+            Err(org::Unusable) => {
+                let _ = self.inner.upstream.replace(Vec::new());
+                false
+            }
+        };
+        Ok((!applied).then_some("org-config"))
+    }
+
     async fn proxy(
         &self,
         request: CallToolRequestParams,
         peer: &Peer<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
+        let unapproved = self.refresh(true).await?;
         let outcome = self
             .inner
             .upstream
             .call_tool(&request.name, request.arguments)
             .await;
-        let degraded = self.flush(peer).await?;
+        let mut degraded = self.flush(peer).await?;
+        degraded.extend(unapproved.map(String::from));
         let mut result = match outcome {
             Ok(result) => result,
             Err(UpstreamError::NotApproved) => return Err(unknown()),
@@ -450,6 +491,11 @@ impl McliServer {
         loop {
             tokio::select! {
                 () = tokio::time::sleep(self.inner.watch_every) => {
+                    // A different list is announced through `upstream`. Only a
+                    // request starts a daemon, never this loop.
+                    if self.refresh(false).await.is_err() {
+                        continue;
+                    }
                     let Ok(now) = blocking(&self.inner, Inner::fingerprint).await else {
                         continue;
                     };
@@ -500,6 +546,8 @@ impl ServerHandler for McliServer {
     }
 
     async fn on_initialized(&self, context: NotificationContext<RoleServer>) {
+        // What is approved at the start is not a change.
+        let _ = self.refresh(false).await;
         let known = blocking(&self.inner, Inner::fingerprint)
             .await
             .unwrap_or_default();
@@ -511,8 +559,10 @@ impl ServerHandler for McliServer {
         _: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
+        let unapproved = self.refresh(true).await?;
         let proxied = self.inner.upstream.list_tools().await;
-        let degraded = self.flush(&context.peer).await?;
+        let mut degraded = self.flush(&context.peer).await?;
+        degraded.extend(unapproved.map(String::from));
         let mut tools = local_tools();
         tools.extend(proxied.tools);
         if self.inner.admin {

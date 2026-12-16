@@ -25,7 +25,7 @@ Solid boxes exist. Dashed boxes are planned, with the plan number.
 | A proposed fix, not only a refusal | rule engine: Tree-sitter and Wasm rules, unified diffs | planned [06] |
 | Organization rules that stay current but reproducible | signed pack registry, pack composition, `mcli.lock` | planned [07, 18] |
 | Settings changes that apply without a restart | layered config and live reload, `mcli config` | planned [08] |
-| Approved patterns and tools inside the assistant | local MCP server and proxy, capability registry, MCP Forge | local server built [09] (stdio; no upstream configuration yet); rest planned [10, 19] |
+| Approved patterns and tools inside the assistant | local MCP server and proxy, capability registry, MCP Forge | local server built [09] (stdio; upstream servers from the signed organisation bundle, ADR 0008); rest planned [10, 19] |
 | Architecture decisions applied to their work | architecture providers (Git ADRs, LeanIX) | planned [11] |
 | Warning of schema drift | scraper/differ adapter and drift hook | planned [12] |
 | "Why is this code like this?" | provenance graph, `mcli lineage` | built, with gaps [13] |

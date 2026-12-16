@@ -7,6 +7,7 @@
 
 mod admin;
 mod events;
+mod org;
 mod server;
 mod state;
 pub mod upstream;
@@ -14,4 +15,4 @@ mod workspace;
 
 /// Shared with the server, so both sides speak one version of the protocol types.
 pub use rmcp;
-pub use server::{run_stdio, serve, Config, McliServer, ServeError};
+pub use server::{run_stdio, serve, Approved, Config, McliServer, ServeError};

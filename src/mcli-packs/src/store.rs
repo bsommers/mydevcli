@@ -73,7 +73,7 @@ pub enum FailureKind {
 }
 
 impl FailureKind {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Disconnected => "disconnected",
             Self::Missing => "missing",
@@ -103,7 +103,7 @@ pub struct SyncReport {
     /// The lock as written.
     pub locked: Vec<LockedPack>,
     pub failures: Vec<PackFailure>,
-    /// `pack:<name>:<cached|expired|failure>` and `trust:<identity>:unsupported`.
+    /// `pack:<name>:<cached|expired|failure>` and `trust:<identity>:<why>`.
     pub degraded: Vec<String>,
     /// Entries that differ from the lock or the active revision.
     pub changed: Vec<PackChange>,
@@ -202,7 +202,15 @@ impl Active {
 
     /// Every active pack.
     pub fn snapshot(&self) -> PolicySnapshot {
-        self.build(&self.packs.iter().collect::<Vec<_>>()).0
+        self.snapshot_protecting(&BTreeSet::new())
+    }
+
+    /// As [`Active::snapshot`], where the rules of the packs with these digests
+    /// cannot be replaced or loosened by any other pack. The caller vouches for
+    /// them: see [`Store::vouched_by_system`].
+    pub fn snapshot_protecting(&self, digests: &BTreeSet<String>) -> PolicySnapshot {
+        let packs: Vec<_> = self.packs.iter().collect();
+        self.build(&packs, digests).0
     }
 
     /// The packs that apply to a workspace. Security packs always do (G3).
@@ -212,15 +220,20 @@ impl Active {
             .iter()
             .filter(|p| applies(p, workspace))
             .collect();
-        self.build(&packs).0
+        self.build(&packs, &BTreeSet::new()).0
     }
 
     pub fn conflicts(&self) -> Vec<Conflict> {
-        self.build(&self.packs.iter().collect::<Vec<_>>()).1
+        let packs: Vec<_> = self.packs.iter().collect();
+        self.build(&packs, &BTreeSet::new()).1
     }
 
-    fn build(&self, packs: &[&VerifiedPack]) -> (PolicySnapshot, Vec<Conflict>) {
-        let (mut snapshot, conflicts, owners) = merge(packs);
+    fn build(
+        &self,
+        packs: &[&VerifiedPack],
+        protected: &BTreeSet<String>,
+    ) -> (PolicySnapshot, Vec<Conflict>) {
+        let (mut snapshot, conflicts, owners) = merge(packs, protected);
         let mut changed = false;
         for (id, rule) in &mut snapshot.rules {
             if self.stale.contains(&owners[id]) {
@@ -272,12 +285,26 @@ impl Entry {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct State {
+pub(crate) struct State {
     format: u32,
     /// The highest version ever activated, per pack.
     seen: BTreeMap<String, String>,
     /// `None` until the first activation.
     active: Option<Vec<Entry>>,
+    /// The organisation bundle, kept apart so that no pack can stand in for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) org: Option<OrgEntry>,
+    /// The highest organisation bundle version ever activated, per name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) org_seen: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OrgEntry {
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) digest: String,
 }
 
 /// What a pack was resolved to before: the lock entry, else the active one.
@@ -459,7 +486,7 @@ impl Context<'_> {
     }
 }
 
-fn unix(time: SystemTime) -> u64 {
+pub(crate) fn unix(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -480,17 +507,17 @@ impl Store {
         self.dir.with_file_name("mcli.lock")
     }
 
-    fn state_path(&self) -> PathBuf {
+    pub(crate) fn state_path(&self) -> PathBuf {
         self.dir.join("state.json")
     }
 
-    fn blob_path(&self, digest: &str) -> Option<PathBuf> {
+    pub(crate) fn blob_path(&self, digest: &str) -> Option<PathBuf> {
         let name = digest.strip_prefix("sha256:")?;
         (name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit()))
             .then(|| self.dir.join("blobs").join(format!("{name}.{EXTENSION}")))
     }
 
-    fn blob(&self, digest: &str) -> io::Result<Vec<u8>> {
+    pub(crate) fn blob(&self, digest: &str) -> io::Result<Vec<u8>> {
         use std::io::Read;
         let path = self
             .blob_path(digest)
@@ -502,7 +529,7 @@ impl Store {
         Ok(bytes)
     }
 
-    fn state(&self) -> Result<State, String> {
+    pub(crate) fn state(&self) -> Result<State, String> {
         let path = self.state_path();
         match path.symlink_metadata() {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -524,7 +551,7 @@ impl Store {
     }
 
     /// Creates the directories and holds the writer lock until dropped.
-    fn lock_writers(&self) -> io::Result<File> {
+    pub(crate) fn lock_writers(&self) -> io::Result<File> {
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -566,11 +593,7 @@ impl Store {
         };
 
         let mut report = SyncReport::default();
-        for identity in context.trust.unsupported() {
-            report
-                .degraded
-                .push(format!("trust:{identity}:unsupported"));
-        }
+        report.degraded.extend(context.trust.degraded());
         let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
         let mut packs = Vec::new();
         // Lock entries of failed packs: a failure does not move a pin.
@@ -704,7 +727,8 @@ impl Store {
             }
         }
 
-        let (snapshot, conflicts, _) = merge(&packs.iter().collect::<Vec<_>>());
+        let resolved: Vec<_> = packs.iter().collect();
+        let (snapshot, conflicts, _) = merge(&resolved, &BTreeSet::new());
         report.conflicts = conflicts;
         report.revision = (!packs.is_empty()).then_some(snapshot.revision);
 
@@ -769,11 +793,7 @@ impl Store {
         let mut active = Active {
             packs: Vec::new(),
             stale: BTreeSet::new(),
-            degraded: trust
-                .unsupported()
-                .iter()
-                .map(|id| format!("trust:{id}:unsupported"))
-                .collect(),
+            degraded: trust.degraded(),
         };
         let mut failures = Vec::new();
         for entry in entries {

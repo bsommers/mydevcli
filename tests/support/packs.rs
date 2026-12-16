@@ -82,6 +82,7 @@ impl World {
                 identity: "org@test".into(),
                 issuer: None,
                 key: Some(self.key.public_key()),
+                roles: vec![mcli_packs::Role::Packs],
             }],
         }
     }

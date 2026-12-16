@@ -5,7 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use mcli_contracts::{ErrorBody, HookEvalRequest, HookEvalResponse};
+use mcli_contracts::{ErrorBody, HookEvalRequest, HookEvalResponse, OrgMcpResponse};
 use mcli_core::{ErrorCode, McliError, McliHome};
 use serde::Serialize;
 use serde_json::Value;
@@ -77,6 +77,13 @@ fn verdict(answer: &str) -> Result<HookEvalResponse, Failure> {
 /// the path and query, already encoded.
 pub fn config(home: &McliHome, method: &str, target: &str, body: &[u8]) -> Result<Value, Failure> {
     let answer = send(home, method, target, "", body)?;
+    serde_json::from_str(&answer).map_err(|_| Failure::Refused("unreadable answer".into()))
+}
+
+/// `GET /v1/org/mcp`: the organisation's approved servers, as the daemon
+/// verified them.
+pub fn org_mcp(home: &McliHome) -> Result<OrgMcpResponse, Failure> {
+    let answer = send(home, "GET", "/v1/org/mcp", "", &[])?;
     serde_json::from_str(&answer).map_err(|_| Failure::Refused("unreadable answer".into()))
 }
 
