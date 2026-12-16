@@ -4,3 +4,4 @@ pub mod combine;
 pub mod fallback;
 pub mod host;
 pub mod policy;
+pub mod verbs;

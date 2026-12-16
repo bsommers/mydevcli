@@ -189,3 +189,23 @@ Verify: `scripts/verify.sh --tier integration,system,security,torture,smoke`.
 In a clean repo a person can bootstrap, check, remediate, test, commit, push and report; a
 verb and its hook give the same verdict; an assistant can run every verb; no shim or hook
 commits or pushes on its own; every dry run leaves no trace in the repo.
+
+## As built
+
+Tasks 1 (for `check`) and 2.
+
+- `mcli check [PATH...] [--range <a>..<b>] [--strict] [--json]`. The use case and its `Vcs` and
+  `Judge` ports are in `mcli-domain::verbs`; `Judge` is the hook's own evaluation, so the two
+  agree, including with the agent down. The request names its surface `cli`.
+- The envelope is `contracts/schemas/verb-result.schema.json` (`mcli.verb.v1`). It has an
+  optional `error` text for `outcome: error`. A patch is an action `patch-offered`.
+- `--range` is judged as `pre-push` judges: every blob the range would publish.
+- Errors, never a pass: not in a worktree, a revision that names no commit, a path outside
+  the worktree, or paths under which nothing changed.
+
+Gaps:
+
+- `--only` is not offered: no rule or finding names an area yet (a pack contract change, G10).
+- PROV-O comes from the agent's record of the evaluation; the acting agent and on whose
+  behalf are task 5. Nothing is recorded when the agent is down.
+- The other verbs are not built.

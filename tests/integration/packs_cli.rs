@@ -237,3 +237,32 @@ fn keys_are_private_never_overwritten_and_bad_bundles_do_not_verify() {
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(text(&out).contains("expired"), "{}", text(&out));
 }
+
+// 24-TC-02 with the real daemon and a signed rule: `check` and `pre-commit`
+// reach the same verdict and offer the same patch.
+#[test]
+fn check_and_pre_commit_agree() {
+    let sandbox = Sandbox::new();
+    let dir = sandbox.dir.path().to_path_buf();
+    publish(&sandbox, "1.0.0");
+    ok(sandbox.mcli(&dir, &["sync"], b""));
+    ok(sandbox.mcli(&dir, &["bootstrap", "--surface", "git"], b""));
+    ok(sandbox.mcli(&dir, &["agent", "start"], b""));
+    let repo = sandbox.repo("r");
+    write(&repo.join("users.ts"), BAD);
+    sandbox.git_ok(&repo, &["add", "-A"]);
+
+    let checked = sandbox.mcli(&repo, &["check"], b"");
+    let hooked = sandbox.git(&repo, &["commit", "-qm", "x"]);
+    assert_eq!(checked.status.code(), Some(1), "{}", text(&checked));
+    assert!(!hooked.status.success(), "{}", text(&hooked));
+    // The hook prefixes its lines and says so first; the content is the same.
+    let hook_lines: Vec<String> = text(&hooked)
+        .lines()
+        .filter_map(|l| l.strip_prefix("mcli: ").map(str::to_owned))
+        .collect();
+    let mut check_lines: Vec<String> = text(&checked).lines().map(str::to_owned).collect();
+    assert_eq!(check_lines.pop().as_deref(), Some("check: blocked"));
+    assert_eq!(check_lines, hook_lines);
+    assert!(check_lines.iter().any(|l| l.starts_with("sec/no-raw-sql")));
+}

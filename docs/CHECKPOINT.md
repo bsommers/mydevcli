@@ -1,36 +1,32 @@
-# Checkpoint (2026-12-15)
+# Checkpoint (2026-12-15, plan 24 tasks 1-2)
 
 ## State
 
-- Branch `feat/mcp`: plan 09 (`0347623`) plus follow-up commits of fixes, pushed. No pull requests.
-- Full gate `scripts/verify.sh` on the committed code: **89/89 PASS**.
+- Branch `feat/verbs`, local only, cut from `feat/mcp` at `af5f97b`. `feat/mcp` is pushed and in
+  sync with its remote. No pull requests.
+- Plan 24 `mcli check` is built and committed on `feat/verbs`, not pushed.
+  Gaps: the "As built" section of `plans/24-lifecycle-verbs.md`.
+- Full gate `scripts/verify.sh` on that tree: **100/100 PASS** (before this checkpoint edit).
 - `.claude/` stays untracked; never `git add` it.
-- ADR 0008 built, committed and pushed to `feat/mcp`; full gate 99/99. No pull request.
+- No background jobs running.
 
 ## Next step
 
-Nothing in progress. ADR 0008 is done; wait for the owner's next request.
-
-Decided while building (tell the owner): required packs must be signed by a `packs` key in the
-system file and keep rule precedence; an optional bundle once accepted is strict if removed;
-rootless containers (user namespaces) get the strict state.
-
-Open limits: daemon socket and `org-state.json` are user-owned (same-user process can answer
-`/v1/org/mcp`, or delete record and cache to look never-synced); duplicate required pattern id
-makes injection ambiguous; MCP rule view has no org layer; built-in check ids overridable by a
-user pack; no signed end-to-end test; Linux only. Cleanups: `SystemOrg::check(bytes)`,
-`SyncOptions.required`.
+Plan 24 task 3, `explain`, when the owner asks.
+Baseline: `scripts/verify.sh --quick`.
 
 ## Authorizations
 
-The owner approved committing and pushing the ADR 0008 build to `feat/mcp`, without a pull
-request. That is used up. Nothing approves a further commit, push or PR.
+The owner said, verbatim: "yes, start plan 24 on a local branch" (asked as: the command frame and
+`mcli check`, without pushing). Then: "commit it to feat/verbs" (used up).
+Nothing approves a further commit, push or pull request.
 
 ## Dead ends and traps
 
 - The build box sometimes refuses SSH after quick reconnects; retry later or build locally with
   `umask 022` and a target dir off `/tmp`.
-- Leftover fix build outputs (`cargo-target/mydevcli-fix{a,b,c}`, about 31 GB) can be deleted.
+- Leftover build outputs `cargo-target/mydevcli-fix{a,b}` (about 27 GB) can be deleted (offered,
+  no reply).
 
 ## Open after the fixes
 
@@ -39,7 +35,8 @@ request. That is used up. Nothing approves a further commit, push or PR.
 
 ## Waiting on owner
 
-1. Further commits and pushes: approvals cover only work already pushed.
+1. Further commits and pushes: approvals cover only work already pushed. Offered and not yet
+   answered: a pull request from `feat/mcp` into `main`.
 2. Signed org config: answered; see the end of `docs/adr/0008-signed-org-config.md`.
 3. Plan 08 text let a local file loosen non-security rules. Built tighten-only instead (G3 and the
    IF-06 contract). Confirm, or ask for the looser form.
@@ -47,6 +44,19 @@ request. That is used up. Nothing approves a further commit, push or PR.
 5. Lineage retention: nothing calls `prune`. Suggested: 90 days, `lineage.retention_days`.
 6. Lineage export has the shape of the envelope's `provenance` member. Suggested: own schema.
 7. GSD onboarding: answered "recommend no, `plans/` is the contract"; no reply.
+
+8. `mcli check --only <area>` is not offered: rules name no area, so it needs a pack contract
+   change. Add areas, or drop the flag from plan 24?
+
+ADR 0008, decided while building and told to the owner, no reply: required packs must be signed
+by a `packs` key in the system file and keep rule precedence; an optional bundle once accepted is
+strict if removed; rootless containers (user namespaces) get the strict state.
+
+Open limits (ADR 0008): daemon socket and `org-state.json` are user-owned (same-user process can
+answer `/v1/org/mcp`, or delete record and cache to look never-synced); duplicate required
+pattern id makes injection ambiguous; MCP rule view has no org layer; built-in check ids
+overridable by a user pack; no signed end-to-end test; Linux only. Cleanups:
+`SystemOrg::check(bytes)`, `SyncOptions.required`.
 
 ## Lessons from plan 08
 
@@ -57,7 +67,8 @@ request. That is used up. Nothing approves a further commit, push or PR.
 
 ## Where to look
 
-- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (09 is the latest).
+- Verbs: `src/mcli-domain/src/verbs.rs`, `src/mcli-cli/src/cmd/check.rs`, `tests/system/verbs_cli.rs`.
+- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (24 is the latest).
 - Plan 08: `src/mcli-config`, `src/mcli-agent/src/settings.rs`, `src/mcli-cli/src/cmd/config.rs`.
 - Lineage: `src/mcli-lineage`, `src/mcli-agent/src/lineage.rs`, `src/mcli-cli/src/cmd/lineage.rs`.
 - Existing installs need `mcli bootstrap` again to get the `post-commit` shim.

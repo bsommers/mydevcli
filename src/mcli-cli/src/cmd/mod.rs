@@ -1,6 +1,7 @@
 //! The command tree. Each plan adds its commands here.
 
 pub(crate) mod agent;
+mod check;
 mod config;
 mod doctor;
 mod lineage;
@@ -155,6 +156,20 @@ pub enum Command {
         #[command(subcommand)]
         action: patch::Action,
     },
+    /// Judge the change about to land, as the git hooks would
+    Check {
+        /// Only these files and directories
+        paths: Vec<String>,
+        /// What `a..b` would push, instead of what is staged
+        #[arg(long, value_name = "A..B", value_parser = check::range)]
+        range: Option<(String, String)>,
+        /// Fail when anything could not be checked
+        #[arg(long)]
+        strict: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Show where mcli keeps its state
     Paths {
         /// Print JSON
@@ -181,6 +196,12 @@ impl Command {
         match self {
             Command::Agent { action } => done(agent::run(env, action)?),
             Command::Paths { json } => done(paths::run(env, json)?),
+            Command::Check {
+                paths,
+                range,
+                strict,
+                json,
+            } => Ok(check::run(env, &paths, range, strict, json)),
             Command::Hook { event, args, home } => {
                 Ok(hook::run(env, home.as_deref(), &event, &args))
             }

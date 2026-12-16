@@ -1,0 +1,31 @@
+{
+  "expect": "outcome",
+  "document": {
+    "schema": "mcli.verb.v1",
+    "verb": "check",
+    "outcome": "ok",
+    "dry_run": false,
+    "findings": [
+      {
+        "rule_id": "sec/no-raw-sql",
+        "severity": "high",
+        "message": "Query built by concatenation",
+        "path": "src/db.ts",
+        "line": 2,
+        "concepts": [
+          "sec:sql-injection"
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "action": "patch-offered",
+        "detail": "mcli patch apply 0123abcd"
+      }
+    ],
+    "degraded": [
+      "packs"
+    ],
+    "error": "not inside a git worktree"
+  }
+}

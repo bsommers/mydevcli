@@ -596,3 +596,30 @@ impl OrgMcpResponse {
         }
     }
 }
+
+wire_enum!(VerbOutcome as verb_outcome {
+    Pass = "pass", Blocked = "blocked", Error = "error",
+});
+
+/// `schema` of every [`VerbResult`].
+pub const VERB_SCHEMA: &str = "mcli.verb.v1";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VerbAction {
+    pub action: String,
+    pub detail: String,
+}
+
+/// What a lifecycle verb prints with `--json` (plan 24).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VerbResult {
+    pub schema: String,
+    pub verb: String,
+    pub outcome: VerbOutcome,
+    pub dry_run: bool,
+    pub findings: Vec<Finding>,
+    pub actions: Vec<VerbAction>,
+    pub degraded: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}

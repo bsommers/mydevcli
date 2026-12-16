@@ -23,6 +23,7 @@ not on macOS.
 | `mcli` | `org status` | `--json` |
 | `mcli` | `org trust` | `--file <org.yaml>`, `--json`; needs root |
 | `mcli` | `uninstall` | `--dry-run`, `--json` |
+| `mcli` | `check [PATH...]` | `--range <a>..<b>`, `--strict`, `--json`; the hooks' verdict on what is staged, or on what a range would push |
 | `mcli` | `doctor`, `stats`, `telemetry off` | `--json` |
 | `mcli` | `telemetry show` | `--last` (20), `--json` |
 | `mcli` | `telemetry tail` | `--json` |

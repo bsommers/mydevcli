@@ -57,7 +57,7 @@ produces the first baseline; until then every latency figure here is a target.
 | [21-telemetry-collector](21-telemetry-collector.md) | OTel collector, event and lineage store (Go) | 02, 05, 13 | server | Q1-Q3 | planned |
 | [22-console-web-ui](22-console-web-ui.md) | web console UI (React) | 17 or its mock | optional | Q3-Q4 | planned |
 | [23-ide-extensions](23-ide-extensions.md) | VS Code and JetBrains extensions | 06, 09 | optional | Q3-Q4 | planned |
-| [24-lifecycle-verbs](24-lifecycle-verbs.md) | role verbs: `check`, `scan`, `commit`, `report` and more | 04, 05, 06, 07 | core | Q2 | planned |
+| [24-lifecycle-verbs](24-lifecycle-verbs.md) | role verbs: `check`, `scan`, `commit`, `report` and more | 04, 05, 06, 07 | core | Q2 | part built: `check` |
 | [25-policy-as-code](25-policy-as-code.md) | dependency and vulnerability scanning, waivers | 06, 07, 14A, 24 | core | - | planned |
 | [26-ontology-sources-viewers](26-ontology-sources-viewers.md) | pluggable ontology sources and viewers | 14A | core | - | built, gaps in plan |
 

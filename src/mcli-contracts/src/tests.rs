@@ -34,13 +34,15 @@ fn roundtrip(kind: Kind, bytes: &[u8]) -> Value {
         Kind::Registry => go::<RegistryDocument>(kind, bytes),
         Kind::OrgConfig => go::<OrgConfig>(kind, bytes),
         Kind::OrgMcp => go::<OrgMcpResponse>(kind, bytes),
+        Kind::VerbResult => go::<VerbResult>(kind, bytes),
         Kind::RegistryIndex | Kind::Catalog | Kind::TokenRequest | Kind::Token => {
             parse(kind, bytes).unwrap()
         }
     }
 }
 
-const DOCUMENTS: [Kind; 12] = [
+const DOCUMENTS: [Kind; 13] = [
+    Kind::VerbResult,
     Kind::OrgConfig,
     Kind::OrgMcp,
     Kind::HookRequest,

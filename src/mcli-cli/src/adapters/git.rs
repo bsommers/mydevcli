@@ -6,6 +6,7 @@ use std::process::Command;
 
 use mcli_agent::lineage::{CommitFile, MAX_COMMIT_FILES};
 use mcli_contracts::{FileStatus, StagedFile};
+pub use mcli_domain::verbs::Changes;
 
 use super::AdapterError;
 
@@ -13,15 +14,6 @@ use super::AdapterError;
 const MAX_PATH: usize = 1024;
 const SYMLINK: &str = "120000";
 const SUBMODULE: &str = "160000";
-
-#[derive(Default)]
-pub struct Changes {
-    pub staged: Vec<StagedFile>,
-    /// Those of `staged` that are symlinks.
-    pub symlinks: BTreeSet<String>,
-    /// Paths the contract cannot carry.
-    pub unsendable: Vec<String>,
-}
 
 fn git(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, AdapterError> {
     let out = Command::new("git")
@@ -76,27 +68,61 @@ pub fn pushed(root: &Path, remote: &str, refs: &str) -> Result<Changes, AdapterE
         } else {
             format!("--remotes={remote}")
         };
-        let raw = git(
-            root,
-            &[
-                "log",
-                "--raw",
-                "-z",
-                "--no-abbrev",
-                "-M",
-                "--root",
-                "--format=",
-                "--no-show-signature",
-                "--diff-merges=first-parent",
-                local,
-                "--not",
-                &not,
-                "--",
-            ],
-        )?;
-        collect(&raw, &mut seen, &mut changes);
+        collect(&published(root, local, &not)?, &mut seen, &mut changes);
     }
     Ok(changes)
+}
+
+/// Every change `tip` has that `not` (a commit, or a `--remotes` pattern) lacks.
+fn published(root: &Path, tip: &str, not: &str) -> Result<Vec<u8>, AdapterError> {
+    git(
+        root,
+        &[
+            "log",
+            "--raw",
+            "-z",
+            "--no-abbrev",
+            "-M",
+            "--root",
+            "--format=",
+            "--no-show-signature",
+            "--diff-merges=first-parent",
+            tip,
+            "--not",
+            not,
+            "--",
+        ],
+    )
+}
+
+/// The commit `rev` names. It is never read by git as an option.
+pub fn resolve(root: &Path, rev: &str) -> Result<String, AdapterError> {
+    let spec = format!("{rev}^{{commit}}");
+    git(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &spec,
+        ],
+    )
+    .map(|out| String::from_utf8_lossy(&out).trim().to_string())
+    .map_err(|_| AdapterError(format!("{rev:?} does not name a commit")))
+}
+
+/// What `from..to`, both resolved commits, would publish.
+pub fn range(root: &Path, from: &str, to: &str) -> Result<Changes, AdapterError> {
+    let mut changes = Changes::default();
+    let raw = published(root, to, from)?;
+    collect(&raw, &mut BTreeSet::new(), &mut changes);
+    Ok(changes)
+}
+
+/// Whether `dir` is inside a worktree, rather than a bare one or no repository.
+pub fn in_worktree(dir: &Path) -> bool {
+    git(dir, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|out| out.starts_with(b"true"))
 }
 
 /// One line of `--raw -z`.

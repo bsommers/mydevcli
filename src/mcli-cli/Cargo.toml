@@ -128,5 +128,9 @@ name = "inject_workspace"
 path = "../../tests/security/inject_workspace.rs"
 
 [[test]]
+name = "verbs_cli"
+path = "../../tests/system/verbs_cli.rs"
+
+[[test]]
 name = "config_cli"
 path = "../../tests/system/config_cli.rs"

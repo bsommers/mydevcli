@@ -48,7 +48,7 @@ fn event(env: &dyn Env, name: &str) -> Option<Event> {
 }
 
 /// Non-empty asks a git hook to only record what bypassable rules find.
-const BYPASS: &str = "MCLI_BYPASS_REASON";
+pub(crate) const BYPASS: &str = "MCLI_BYPASS_REASON";
 
 /// `--home` outranks the environment, so an installed hook cannot be redirected.
 pub(crate) struct Pinned<'a>(pub(crate) Option<&'a Path>, pub(crate) &'a dyn Env);
@@ -129,7 +129,7 @@ fn assistant(env: &dyn Env, home: &McliHome, adapter: &dyn AssistantAdapter) -> 
 
 /// Saves a response's patch for `mcli patch apply` and says how to use it.
 /// Failing to save changes nothing about the decision.
-fn keep_patch(
+pub(crate) fn keep_patch(
     env: &dyn Env,
     home: &McliHome,
     root: &str,
@@ -166,7 +166,7 @@ fn git_hook(env: &dyn Env, home: &McliHome, trigger: Trigger, args: &[String]) -
     let response = match changes {
         Ok(changes) => {
             let bypass = env.var(BYPASS).is_some_and(|reason| !reason.is_empty());
-            check(home, trigger, &root, action, changes, bypass)
+            check(home, "git", trigger, &root, action, changes, bypass)
         }
         Err(AdapterError(why)) => unchecked(action, &why),
     };
@@ -227,8 +227,11 @@ fn post_commit(home: &McliHome) -> AdapterOutput {
     }
 }
 
-fn check(
+/// One verdict on `changes`; `surface` names who is asking. The hooks and
+/// `mcli check` both come through here, so they cannot disagree.
+pub(crate) fn check(
     home: &McliHome,
+    surface: &str,
     trigger: Trigger,
     root: &Path,
     action: FailAction,
@@ -243,7 +246,7 @@ fn check(
         trigger,
         workspace_root: root.to_string_lossy().into_owned(),
         actor: Actor {
-            surface: "git".into(),
+            surface: surface.into(),
             surface_version: String::new(),
             session_id: None,
         },
@@ -310,7 +313,7 @@ pub(crate) fn start(home: &McliHome) {
     }
 }
 
-fn action(home: &McliHome, root: &Path) -> FailAction {
+pub(crate) fn action(home: &McliHome, root: &Path) -> FailAction {
     fallback::load(home).action(root)
 }
 
