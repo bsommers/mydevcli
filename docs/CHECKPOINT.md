@@ -1,23 +1,21 @@
-# Checkpoint (2026-12-16, plan 24 tasks 1-5 done, uncommitted beyond `check`)
+# Checkpoint (2026-12-18, plan 24 tasks 1-6 built and committed locally)
 
 ## State
 
-- Branch `feat/verbs`, local only, cut from `feat/mcp` at `af5f97b`. `feat/mcp` is pushed and in
-  sync with its remote. No pull requests.
-- Plan 24 `mcli check` is committed on `feat/verbs`, not pushed.
-- `explain` (task 3), `remediate` (task 4), `commit` and `push` (task 5) are built and
-  **uncommitted**. Gaps: the "As built" section of `plans/24-lifecycle-verbs.md`.
-- To commit separately, unreferenced git trees (`git gc` drops them in time):
-  `8711e10aa85f1782b55350e433948201163d6026` is the worktree with `explain` only,
-  `0558a7d9d59204c45c51257a1335b95670f63330` with `explain` and `remediate`.
-- Full gate `scripts/verify.sh`: **103/103 PASS** on 2026-12-16 with `umask 022`,
-  `CARGO_TARGET_DIR=$HOME/cargo-target/mydevcli-fixc`.
+- Branch `feat/verbs`, local only, cut from `feat/mcp` at `af5f97b`; nothing pushed, no pull requests.
+- Plan 24 is committed in six local commits: `check`, `explain`, `remediate`, `commit` and
+  `push`, then `scan`. Another session in this worktree wrote `scan` and its 24-TC-12 test; it
+  is its own commit.
+- `scan` is in the "As built" section of plan 24 and the README. Known gaps: it skips symlinks, submodules and oversized files but not binary ones, and it
+  does not list the rules that ran (the plan's threat table asks for that).
+- Full gate `scripts/verify.sh`: 104/104 PASS on 2026-12-19, with `scan` committed.
+- Several sessions can edit this worktree: look at `git status` before `git add -A`.
 - `.claude/` stays untracked; never `git add` it.
 - No background jobs running.
 
 ## Next step
 
-Commit only if the owner says so. Then plan 24 task 6, `scan` (24-TC-12).
+Task 7, `test` (24-TC-09).
 
 Task 5 design was the agent's and the owner has not reviewed it: only Claude Code is detected
 as an assistant; `push` takes configured remotes and local branches only.
@@ -27,7 +25,8 @@ Baseline: `scripts/verify.sh --quick`.
 ## Authorizations
 
 The owner said, verbatim: "yes, start plan 24 on a local branch" (asked as: the command frame and
-`mcli check`, without pushing). Then: "commit it to feat/verbs" (used up).
+`mcli check`, without pushing). Then: "commit it to feat/verbs", "yes, make those three commits
+locally, no push" and "split the scan files into their own local commit" (all used up).
 Nothing approves a further commit, push or pull request.
 
 ## Dead ends and traps
