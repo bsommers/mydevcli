@@ -265,3 +265,97 @@ fn explain_usage_and_no_agent() {
     assert_eq!(out.status.code(), Some(3), "{}", text(&out));
     assert_eq!(envelope(&out)["outcome"], "error");
 }
+
+/// Offers, for a file asked about alone, a patch from `old` to "fixed".
+fn patching(old: &'static str) -> support::Reply {
+    Arc::new(move |request: &Value| {
+        let paths = staged_paths(request);
+        let findings: Vec<Value> = paths
+            .iter()
+            .map(|p| json!({"rule_id": "r1", "severity": "high", "message": "m", "path": p}))
+            .collect();
+        let mut answer = response("patch", json!(findings));
+        if let [path] = &paths[..] {
+            answer["patch"] = json!({
+                "unified_diff": format!(
+                    "--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-{old}\n\\ No newline at end of file\n+fixed\n\\ No newline at end of file\n"
+                ),
+                "base_sha256": sha256(path),
+            });
+        }
+        (200, answer)
+    })
+}
+
+/// Of the content `staged` gives a file: its own name.
+fn sha256(content: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(content.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn remediate(sandbox: &Sandbox, repo: &Path, args: &[&str]) -> Output {
+    sandbox.mcli(repo, &[&["remediate"], args].concat(), b"")
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+
+// 24-TC-04, 24-TC-08: a file edited since it was staged is left alone, and the
+// index is never touched.
+#[test]
+fn remediate_patches_only_what_still_matches() {
+    let sandbox = Sandbox::new();
+    let repo = staged(&sandbox, &["a.rs", "b.rs"]);
+    write(&repo.join("b.rs"), "edited since");
+    sandbox.fake_daemon(patching("a.rs"));
+    let before = support::snapshot(&repo);
+
+    let out = remediate(&sandbox, &repo, &["--dry-run", "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let result = envelope(&out);
+    assert_eq!(result["dry_run"], true);
+    assert_eq!(result["actions"][0]["action"], "would-patch");
+    assert_eq!(result["actions"][1]["action"], "unpatched");
+    assert_eq!(support::snapshot(&repo), before);
+    let shown = remediate(&sandbox, &repo, &["--dry-run"]);
+    assert!(text(&shown).contains("+fixed"), "{}", text(&shown));
+    assert_eq!(support::snapshot(&repo), before);
+
+    let index = sandbox.git_ok(&repo, &["ls-files", "--stage"]);
+    let out = remediate(&sandbox, &repo, &["--json"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert_eq!(envelope(&out)["actions"][0]["action"], "patched");
+    assert_eq!(read(&repo.join("a.rs")), "fixed");
+    assert_eq!(read(&repo.join("b.rs")), "edited since");
+    assert_eq!(sandbox.git_ok(&repo, &["ls-files", "--stage"]), index);
+}
+
+#[test]
+fn remediate_that_covers_everything_passes() {
+    let sandbox = Sandbox::new();
+    let repo = staged(&sandbox, &["a.rs"]);
+    sandbox.fake_daemon(patching("a.rs"));
+    let out = remediate(&sandbox, &repo, &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("patched: a.rs"), "{}", text(&out));
+    assert!(text(&out).ends_with("remediate: done\n"), "{}", text(&out));
+}
+
+// 24-TC-01
+#[test]
+fn remediate_usage_and_no_agent() {
+    let sandbox = Sandbox::new();
+    let repo = staged(&sandbox, &["a.rs"]);
+    for bad in [&["a.rs"][..], &["--strict"]] {
+        let out = remediate(&sandbox, &repo, bad);
+        assert_eq!(out.status.code(), Some(2), "{bad:?}: {}", text(&out));
+    }
+    sandbox.keep_daemon_down();
+    let out = remediate(&sandbox, &repo, &["--json"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert_eq!(envelope(&out)["degraded"], json!(["agent"]));
+}

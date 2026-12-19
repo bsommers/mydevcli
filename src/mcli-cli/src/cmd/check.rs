@@ -20,7 +20,7 @@ pub(super) fn range(value: &str) -> Result<(String, String), String> {
     }
 }
 
-struct Git<'a>(&'a Path);
+pub(super) struct Git<'a>(pub(super) &'a Path);
 
 impl Vcs for Git<'_> {
     fn changes(&self, scope: &Scope) -> Result<Changes, VcsError> {
@@ -37,10 +37,10 @@ impl Vcs for Git<'_> {
     }
 }
 
-struct Agent<'a> {
-    home: &'a McliHome,
-    root: &'a Path,
-    bypass: bool,
+pub(super) struct Agent<'a> {
+    pub(super) home: &'a McliHome,
+    pub(super) root: &'a Path,
+    pub(super) bypass: bool,
 }
 
 impl Judge for Agent<'_> {
@@ -98,6 +98,23 @@ pub(super) fn run(
     render(checked, note.as_deref(), strict, json)
 }
 
+/// Where a verb that works on a repository runs.
+pub(super) struct Place {
+    pub(super) home: McliHome,
+    cwd: PathBuf,
+    pub(super) root: PathBuf,
+}
+
+pub(super) fn place(env: &dyn Env) -> Result<Place, String> {
+    let home = McliHome::resolve(env).map_err(|e| e.to_string())?;
+    let cwd = std::env::current_dir().map_err(|e| format!("cannot tell where this runs: {e}"))?;
+    if !git::in_worktree(&cwd) {
+        return Err("not inside a git worktree".into());
+    }
+    let root = hook::worktree(&cwd);
+    Ok(Place { home, cwd, root })
+}
+
 /// The result, and how to apply its patch.
 fn evaluate(
     env: &dyn Env,
@@ -106,18 +123,10 @@ fn evaluate(
     strict: bool,
 ) -> (Checked, Option<String>) {
     let failed = |why: String| (verbs::check_failed(why), None);
-    let home = match McliHome::resolve(env) {
-        Ok(home) => home,
-        Err(e) => return failed(e.to_string()),
+    let Place { home, cwd, root } = match place(env) {
+        Ok(place) => place,
+        Err(why) => return failed(why),
     };
-    let cwd = match std::env::current_dir() {
-        Ok(cwd) => cwd,
-        Err(e) => return failed(format!("cannot tell where this runs: {e}")),
-    };
-    if !git::in_worktree(&cwd) {
-        return failed("not inside a git worktree".into());
-    }
-    let root = hook::worktree(&cwd);
     let paths = match under_root(&root, &cwd, paths) {
         Ok(paths) => paths,
         Err(why) => return failed(why),

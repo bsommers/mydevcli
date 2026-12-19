@@ -14,6 +14,7 @@ mod patch;
 mod paths;
 mod pattern;
 mod probe;
+mod remediate;
 mod stats;
 mod sync;
 mod telemetry;
@@ -171,6 +172,15 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Apply the patches offered for what is staged to the worktree
+    Remediate {
+        /// Show the patches without applying them
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Say what a rule does, why it is in force and where it comes from
     Explain {
         /// The id a finding shows
@@ -211,6 +221,7 @@ impl Command {
                 strict,
                 json,
             } => Ok(check::run(env, &paths, range, strict, json)),
+            Command::Remediate { dry_run, json } => Ok(remediate::run(env, dry_run, json)),
             Command::Explain { rule_id, json } => Ok(explain::run(env, &rule_id, json)),
             Command::Hook { event, args, home } => {
                 Ok(hook::run(env, home.as_deref(), &event, &args))

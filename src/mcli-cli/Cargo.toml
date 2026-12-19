@@ -128,6 +128,10 @@ name = "inject_workspace"
 path = "../../tests/security/inject_workspace.rs"
 
 [[test]]
+name = "remediate_interrupted"
+path = "../../tests/torture/remediate_interrupted.rs"
+
+[[test]]
 name = "verbs_cli"
 path = "../../tests/system/verbs_cli.rs"
 

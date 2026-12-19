@@ -108,7 +108,7 @@ pub(crate) fn describe(response: &HookEvalResponse, note: Option<&str>) -> Strin
     out
 }
 
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_control() && c != '\t' { ' ' } else { c })
         .collect()

@@ -192,7 +192,7 @@ commits or pushes on its own; every dry run leaves no trace in the repo.
 
 ## As built
 
-Tasks 1 (for `check` and `explain`), 2 and 3.
+Tasks 1 (for `check`, `explain` and `remediate`), 2, 3 and 4.
 
 - `mcli check [PATH...] [--range <a>..<b>] [--strict] [--json]`. The use case and its `Vcs` and
   `Judge` ports are in `mcli-domain::verbs`; `Judge` is the hook's own evaluation, so the two
@@ -206,13 +206,20 @@ Tasks 1 (for `check` and `explain`), 2 and 3.
   with severity, mode, hooks, fallback, the layer that set each value, concept labels, the pack
   or "built into mcli", the pack's `reference`, its remediation and pattern. The envelope gains
   an optional `explanation`. An unknown rule exits 1; no agent exits 3.
+- `mcli remediate [--dry-run] [--json]`: patches what is staged, judged as `check` judges it,
+  one file at a time, through the `Worktree` port and the plan 06 patcher. Actions are
+  `patched`, `would-patch` and `unpatched`; a dry run prints the diffs (not with `--json`).
+  It passes only if every blocking finding is in a file that was patched and has findings of
+  one rule, since a patch does not say what it fixes.
 
 Gaps:
 
+- `remediate` takes no finding ids (findings have none) and patches only what a verdict
+  carries: enforced rules, one patch per file per run. Stage and run it again for more.
 - `explain` takes a rule id only: findings have no id of their own. Policies and waivers wait
   for plan 25. The MCP `explain_finding` tool still reads the packs itself, without the
   organisation layer.
 - `--only` is not offered: no rule or finding names an area yet (a pack contract change, G10).
 - PROV-O comes from the agent's record of the evaluation; the acting agent and on whose
-  behalf are task 5. Nothing is recorded when the agent is down.
+  behalf are task 5. `remediate` records no activity of its own. Nothing is recorded when the agent is down.
 - The other verbs are not built.

@@ -4,7 +4,8 @@
 use std::collections::BTreeSet;
 
 use mcli_contracts::{
-    Explanation, HookEvalResponse, StagedFile, Trigger, VerbOutcome, VerbResult, VERB_SCHEMA,
+    Explanation, HookEvalResponse, Patch, StagedFile, Trigger, VerbAction, VerbOutcome, VerbResult,
+    VERB_SCHEMA,
 };
 use mcli_core::Decision;
 
@@ -140,6 +141,128 @@ pub fn check(vcs: &dyn Vcs, judge: &dyn Judge, input: &CheckInput) -> Checked {
     }
 }
 
+/// The worktree, where `remediate` writes.
+pub trait Worktree {
+    /// Applies `patch` to `path` if the file still holds what the patch was made
+    /// from; with `write` unset, only says whether it would. The error is why not.
+    fn patch(&self, path: &str, patch: &Patch, write: bool) -> Result<(), String>;
+}
+
+pub struct RemediateInput {
+    pub dry_run: bool,
+    /// What a failure to read the changes does.
+    pub on_unread: FailAction,
+}
+
+pub struct Remediated {
+    pub checked: Checked,
+    /// The diffs a dry run would apply.
+    pub diffs: Vec<String>,
+}
+
+/// A remediation that could not be made.
+pub fn remediate_failed(why: String, dry_run: bool) -> Remediated {
+    Remediated {
+        checked: Checked {
+            result: VerbResult {
+                dry_run,
+                error: Some(why),
+                ..result("remediate", VerbOutcome::Error)
+            },
+            response: None,
+        },
+        diffs: Vec::new(),
+    }
+}
+
+/// Applies the patches offered for what is staged, one file at a time: a verdict
+/// carries at most one. The index is never touched, so the findings stand until
+/// the patched files are staged.
+pub fn remediate(
+    vcs: &dyn Vcs,
+    judge: &dyn Judge,
+    worktree: &dyn Worktree,
+    input: &RemediateInput,
+) -> Remediated {
+    let (changes, response) = match vcs.changes(&Scope::Staged) {
+        Ok(changes) => (changes.clone(), judge.judge(Trigger::PreCommit, changes)),
+        Err(VcsError::Scope(why)) => return remediate_failed(why, input.dry_run),
+        Err(VcsError::Unread(why)) => (Changes::default(), unchecked(input.on_unread, &why)),
+    };
+    let paths: BTreeSet<&str> = response
+        .findings
+        .iter()
+        .filter_map(|f| f.path.as_deref())
+        .collect();
+    let mut actions = Vec::new();
+    let mut diffs = Vec::new();
+    // Files whose blocking findings the patch covers, and those it does not.
+    let (mut fixed, mut left) = (0, 0);
+    for path in paths {
+        let mut one = changes.clone();
+        if !one.retain_under(&[path.to_string()]) {
+            left += 1;
+            continue;
+        }
+        let verdict = judge.judge(Trigger::PreCommit, one);
+        let applied = verdict.patch.as_ref().map(|patch| {
+            let done = worktree.patch(path, patch, !input.dry_run);
+            let (action, detail) = match &done {
+                Ok(()) if input.dry_run => ("would-patch", path.to_string()),
+                Ok(()) => ("patched", path.to_string()),
+                Err(why) => ("unpatched", format!("{path}: {why}")),
+            };
+            if done.is_ok() && input.dry_run {
+                diffs.push(patch.unified_diff.clone());
+            }
+            actions.push(VerbAction {
+                action: action.into(),
+                detail,
+            });
+            done.is_ok()
+        });
+        if verdict.decision == Decision::Allow {
+            continue;
+        }
+        // The patch does not say which findings it fixes, so only a file with
+        // one rule's findings is known to be covered.
+        let one_rule = verdict
+            .findings
+            .windows(2)
+            .all(|w| w[0].rule_id == w[1].rule_id);
+        if applied == Some(true) && verdict.decision == Decision::Patch && one_rule {
+            fixed += 1;
+        } else {
+            left += 1;
+        }
+    }
+    let covered = response.decision == Decision::Allow
+        || (fixed > 0
+            && left == 0
+            && response.degraded.is_empty()
+            && response.findings.iter().all(|f| f.path.is_some()));
+    Remediated {
+        checked: Checked {
+            result: VerbResult {
+                dry_run: input.dry_run,
+                findings: response.findings.clone(),
+                actions,
+                degraded: response.degraded.clone(),
+                ..result(
+                    "remediate",
+                    if covered {
+                        VerbOutcome::Pass
+                    } else {
+                        VerbOutcome::Blocked
+                    },
+                )
+            },
+            response: Some(response),
+        },
+        diffs,
+    }
+}
+
 /// The result of `explain`: a rule found, or why there is none to show.
 pub fn explained(found: Result<Explanation, String>, degraded: Vec<String>) -> VerbResult {
     let done = |outcome| VerbResult {
@@ -209,6 +332,93 @@ mod tests {
             strict,
             on_unread: FailAction::Warn,
         }
+    }
+
+    /// Blocks each file it is shown; offers a patch for one shown alone.
+    struct Patching {
+        rules: &'static [&'static str],
+    }
+
+    impl Judge for Patching {
+        fn judge(&self, _: Trigger, changes: Changes) -> HookEvalResponse {
+            let mut response = unchecked(FailAction::Warn, "x");
+            response.degraded.clear();
+            response.decision = Decision::Patch;
+            response.findings = changes
+                .staged
+                .iter()
+                .flat_map(|f| {
+                    self.rules.iter().map(|rule| mcli_contracts::Finding {
+                        rule_id: (*rule).into(),
+                        severity: mcli_contracts::Severity::High,
+                        message: "m".into(),
+                        path: Some(f.path.clone()),
+                        line: None,
+                        concepts: Vec::new(),
+                    })
+                })
+                .collect();
+            response.patch = (changes.staged.len() == 1).then(|| Patch {
+                unified_diff: changes.staged[0].path.clone(),
+                base_sha256: String::new(),
+            });
+            response
+        }
+    }
+
+    /// Refuses `b`; records what it was told to write.
+    #[derive(Default)]
+    struct Tree(RefCell<Vec<(String, bool)>>);
+
+    impl Worktree for Tree {
+        fn patch(&self, path: &str, _: &Patch, write: bool) -> Result<(), String> {
+            self.0.borrow_mut().push((path.into(), write));
+            if path == "b" {
+                Err("changed".into())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    fn fix(
+        files: Vec<&'static str>,
+        rules: &'static [&'static str],
+        dry_run: bool,
+    ) -> (Remediated, Vec<(String, bool)>) {
+        let tree = Tree::default();
+        let input = RemediateInput {
+            dry_run,
+            on_unread: FailAction::Warn,
+        };
+        let done = remediate(&Repo(Ok(files)), &Patching { rules }, &tree, &input);
+        (done, tree.0.into_inner())
+    }
+
+    #[test]
+    fn every_file_gets_its_own_patch() {
+        let (done, wrote) = fix(vec!["a", "c"], &["r"], false);
+        assert_eq!(wrote, [("a".into(), true), ("c".into(), true)]);
+        assert_eq!(done.checked.result.outcome, VerbOutcome::Pass);
+        assert_eq!(done.checked.result.actions[1].action, "patched");
+    }
+
+    #[test]
+    fn a_refused_patch_or_a_second_rule_stays_blocked() {
+        let (done, _) = fix(vec!["a", "b"], &["r"], false);
+        assert_eq!(done.checked.result.outcome, VerbOutcome::Blocked);
+        assert_eq!(done.checked.result.actions[1].detail, "b: changed");
+        let (done, _) = fix(vec!["a", "c"], &["r", "s"], false);
+        assert_eq!(done.checked.result.outcome, VerbOutcome::Blocked);
+    }
+
+    #[test]
+    fn a_dry_run_writes_nothing() {
+        let (done, wrote) = fix(vec!["a", "c"], &["r"], true);
+        assert!(wrote.iter().all(|(_, write)| !write), "{wrote:?}");
+        assert_eq!(done.checked.result.actions[0].action, "would-patch");
+        assert_eq!(done.diffs, ["a", "c"]);
+        assert!(done.checked.result.dry_run);
     }
 
     #[test]
