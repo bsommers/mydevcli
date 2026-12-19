@@ -9,7 +9,7 @@ use mcli_domain::verbs::{self, RemediateInput, Remediated, Worktree};
 use mcli_engine::patch;
 
 use super::check::{place, Agent, Git, Place};
-use crate::adapters::{clean, describe};
+use crate::adapters::{self, clean, describe};
 use crate::{exit, hook, Outcome};
 
 struct Files<'a>(&'a Path);
@@ -39,6 +39,7 @@ pub(super) fn run(env: &dyn Env, dry_run: bool, json: bool) -> Outcome {
                 root: &root,
                 // A bypass only silences findings, which is nothing to fix.
                 bypass: false,
+                actor: adapters::actor(env),
             };
             verbs::remediate(&Git(&root), &agent, &Files(&root), &input)
         }

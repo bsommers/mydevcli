@@ -6,7 +6,7 @@ pub mod git;
 
 use std::fmt::Write;
 
-use mcli_contracts::{HookEvalRequest, HookEvalResponse};
+use mcli_contracts::{Actor, HookEvalRequest, HookEvalResponse};
 use mcli_core::Env;
 
 /// Why the native input could not be read.
@@ -31,13 +31,37 @@ pub struct Registration {
     /// The `<harness>` of `ai:<harness>:pre`.
     pub name: &'static str,
     pub new: fn(&dyn Env) -> Box<dyn AssistantAdapter>,
+    /// If this harness is what runs the command: its session id, if it says.
+    pub running: fn(&dyn Env) -> Option<Option<String>>,
 }
 
 /// A new harness adds a line here and fixtures under `contracts/fixtures/harness/`.
 pub const REGISTRY: &[Registration] = &[Registration {
     name: claude_code::NAME,
     new: |env| Box::new(claude_code::ClaudeCode::new(env)),
+    running: claude_code::running,
 }];
+
+/// Who runs a verb: the assistant whose environment this is, else a person at
+/// the command line. Self-declared, so it is recorded and never trusted.
+pub(crate) fn actor(env: &dyn Env) -> Actor {
+    let (surface, session_id) = REGISTRY
+        .iter()
+        .find_map(|a| Some((a.name, (a.running)(env)?)))
+        .unwrap_or(("cli", None));
+    // An odd id must not get the whole request refused, and so left unchecked.
+    let session_id = session_id.filter(|id| {
+        (1..=128).contains(&id.len())
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    });
+    Actor {
+        surface: surface.into(),
+        surface_version: String::new(),
+        session_id,
+    }
+}
 
 /// The findings, gaps and patch, one item to a line. Control characters are
 /// dropped: rule text and paths reach a terminal.

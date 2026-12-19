@@ -132,9 +132,18 @@ name = "remediate_interrupted"
 path = "../../tests/torture/remediate_interrupted.rs"
 
 [[test]]
+name = "change_verbs"
+path = "../../tests/security/change_verbs.rs"
+
+[[test]]
+name = "change_cli"
+path = "../../tests/system/change_cli.rs"
+
+[[test]]
 name = "verbs_cli"
 path = "../../tests/system/verbs_cli.rs"
 
 [[test]]
 name = "config_cli"
 path = "../../tests/system/config_cli.rs"
+

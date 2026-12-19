@@ -3,11 +3,11 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use mcli_contracts::{HookEvalResponse, Trigger, VerbAction, VerbOutcome};
+use mcli_contracts::{Actor, HookEvalResponse, Trigger, VerbAction, VerbOutcome};
 use mcli_core::{Env, McliHome};
 use mcli_domain::verbs::{self, Changes, CheckInput, Checked, Judge, Scope, Vcs, VcsError};
 
-use crate::adapters::{describe, git, AdapterError};
+use crate::adapters::{self, describe, git, AdapterError};
 use crate::{exit, hook, Outcome};
 
 /// `a..b`, both ends named.
@@ -33,6 +33,7 @@ impl Vcs for Git<'_> {
                 };
                 git::range(self.0, &resolve(from)?, &resolve(to)?).map_err(unread)
             }
+            Scope::Outgoing(to) => git::outgoing(self.0, &to.remote, &to.branch).map_err(unread),
         }
     }
 }
@@ -41,6 +42,8 @@ pub(super) struct Agent<'a> {
     pub(super) home: &'a McliHome,
     pub(super) root: &'a Path,
     pub(super) bypass: bool,
+    /// Who is asking: a person, or the assistant running this.
+    pub(super) actor: Actor,
 }
 
 impl Judge for Agent<'_> {
@@ -48,7 +51,7 @@ impl Judge for Agent<'_> {
         let action = hook::action(self.home, self.root);
         hook::check(
             self.home,
-            "cli",
+            self.actor.clone(),
             trigger,
             self.root,
             action,
@@ -101,7 +104,7 @@ pub(super) fn run(
 /// Where a verb that works on a repository runs.
 pub(super) struct Place {
     pub(super) home: McliHome,
-    cwd: PathBuf,
+    pub(super) cwd: PathBuf,
     pub(super) root: PathBuf,
 }
 
@@ -141,12 +144,24 @@ fn evaluate(
         home: &home,
         root: &root,
         bypass: env.var(hook::BYPASS).is_some_and(|why| !why.is_empty()),
+        actor: adapters::actor(env),
     };
     let mut checked = verbs::check(&Git(&root), &agent, &input);
+    let note = offer_patch(env, &home, &root, &mut checked);
+    (checked, note)
+}
+
+/// Saves the patch a verdict offers and records that in the result.
+pub(super) fn offer_patch(
+    env: &dyn Env,
+    home: &McliHome,
+    root: &Path,
+    checked: &mut Checked,
+) -> Option<String> {
     let note = checked
         .response
         .as_ref()
-        .and_then(|r| hook::keep_patch(env, &home, &root.to_string_lossy(), r));
+        .and_then(|r| hook::keep_patch(env, home, &root.to_string_lossy(), r));
     if let Some(note) = &note {
         checked.result.actions.push(match note.strip_prefix(APPLY) {
             Some(command) => VerbAction {
@@ -159,7 +174,7 @@ fn evaluate(
             },
         });
     }
-    (checked, note)
+    note
 }
 
 /// How `keep_patch` introduces the command that applies what it saved.

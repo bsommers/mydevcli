@@ -46,6 +46,25 @@ pub enum Scope {
     Staged,
     /// Every blob that `from..to` would publish, as `pre-push` sees it.
     Range { from: String, to: String },
+    /// Every blob that pushing to `target` would publish.
+    Outgoing(Target),
+}
+
+/// Where a push goes: a configured remote, and a local branch that keeps its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub remote: String,
+    pub branch: String,
+}
+
+/// Where the commit message comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Message {
+    Text(String),
+    /// A path, or `-` for standard input.
+    File(String),
+    /// Git asks for it.
+    Editor,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +77,21 @@ pub enum VcsError {
 
 pub trait Vcs {
     fn changes(&self, scope: &Scope) -> Result<Changes, VcsError>;
+}
+
+/// What `commit` and `push` need of git on top of reading. Only `commit` and
+/// `push` write; neither can add to the index, amend or force.
+pub trait VcsWrite: Vcs {
+    /// A merge is in progress, so a commit with nothing staged still records it.
+    fn merging(&self) -> bool;
+    /// Commits the index as it is, running every git hook.
+    fn commit(&self, message: &Message) -> Result<(), String>;
+    /// The configured remote and local branch meant; the error says why there is none.
+    fn target(&self, remote: Option<&str>, branch: Option<&str>) -> Result<Target, String>;
+    /// The commits the push would publish, one line each.
+    fn outgoing(&self, target: &Target) -> Result<Vec<String>, String>;
+    /// Sends the branch under its own name, running every git hook.
+    fn push(&self, target: &Target) -> Result<(), String>;
 }
 
 /// The verdict a hook would get, including what stands in when no rule ran.
@@ -109,7 +143,7 @@ pub fn check_failed(why: String) -> Checked {
 pub fn check(vcs: &dyn Vcs, judge: &dyn Judge, input: &CheckInput) -> Checked {
     let trigger = match input.scope {
         Scope::Staged => Trigger::PreCommit,
-        Scope::Range { .. } => Trigger::PrePush,
+        Scope::Range { .. } | Scope::Outgoing(_) => Trigger::PrePush,
     };
     let response = match vcs.changes(&input.scope) {
         Ok(mut changes) => {
@@ -260,6 +294,170 @@ pub fn remediate(
             response: Some(response),
         },
         diffs,
+    }
+}
+
+pub struct CommitInput {
+    pub message: Message,
+    pub dry_run: bool,
+    /// What a failure to read the changes does.
+    pub on_unread: FailAction,
+}
+
+pub struct PushInput {
+    pub remote: Option<String>,
+    pub branch: Option<String>,
+    pub dry_run: bool,
+    /// What a failure to read the changes does.
+    pub on_unread: FailAction,
+}
+
+/// A `commit` or `push` that could not be made.
+pub fn change_failed(verb: &str, why: String, dry_run: bool) -> Checked {
+    Checked {
+        result: VerbResult {
+            dry_run,
+            error: Some(why),
+            ..result(verb, VerbOutcome::Error)
+        },
+        response: None,
+    }
+}
+
+fn action(action: &str, detail: String) -> VerbAction {
+    VerbAction {
+        action: action.into(),
+        detail,
+    }
+}
+
+/// How many commits `push` lists.
+pub const LISTED_COMMITS: usize = 100;
+
+/// `check` of what is staged, then the commit. Anything but allow stops before
+/// git writes; the hooks git runs judge again.
+pub fn commit(vcs: &dyn VcsWrite, judge: &dyn Judge, input: &CommitInput) -> Checked {
+    let failed = |why| change_failed("commit", why, input.dry_run);
+    let mut files = Vec::new();
+    let response = match vcs.changes(&Scope::Staged) {
+        Ok(changes) => {
+            if changes.staged.is_empty() && changes.unsendable.is_empty() && !vcs.merging() {
+                return failed("nothing is staged to commit".into());
+            }
+            files = changes
+                .staged
+                .iter()
+                .map(|f| (f.status, f.path.clone()))
+                .chain(
+                    changes
+                        .unsendable
+                        .iter()
+                        .map(|p| (mcli_contracts::FileStatus::Modified, p.clone())),
+                )
+                .collect();
+            judge.judge(Trigger::PreCommit, changes)
+        }
+        Err(VcsError::Scope(why)) => return failed(why),
+        Err(VcsError::Unread(why)) => unchecked(input.on_unread, &why),
+    };
+    let mut error = None;
+    let (state, outcome) = if response.decision != Decision::Allow {
+        ("not-committed", VerbOutcome::Blocked)
+    } else if input.dry_run {
+        ("would-commit", VerbOutcome::Pass)
+    } else {
+        match vcs.commit(&input.message) {
+            Ok(()) => ("committed", VerbOutcome::Pass),
+            Err(why) => {
+                error = Some(why);
+                ("not-committed", VerbOutcome::Error)
+            }
+        }
+    };
+    let mut actions = vec![action(state, format!("{} file(s)", files.len()))];
+    actions.extend(files.into_iter().map(|(status, path)| {
+        let status = serde_name(status);
+        action("file", format!("{status} {path}"))
+    }));
+    changed("commit", outcome, input.dry_run, actions, error, response)
+}
+
+fn serde_name(status: mcli_contracts::FileStatus) -> &'static str {
+    use mcli_contracts::FileStatus::*;
+    match status {
+        Added => "added",
+        Modified => "modified",
+        Deleted => "deleted",
+        Renamed => "renamed",
+    }
+}
+
+/// `check` of every blob the push would publish, then the push.
+pub fn push(vcs: &dyn VcsWrite, judge: &dyn Judge, input: &PushInput) -> Checked {
+    let failed = |why| change_failed("push", why, input.dry_run);
+    let target = match vcs.target(input.remote.as_deref(), input.branch.as_deref()) {
+        Ok(target) => target,
+        Err(why) => return failed(why),
+    };
+    // What cannot be listed cannot be shown, so it is not sent.
+    let commits = match vcs.outgoing(&target) {
+        Ok(commits) => commits,
+        Err(why) => return failed(why),
+    };
+    let response = match vcs.changes(&Scope::Outgoing(target.clone())) {
+        Ok(changes) => judge.judge(Trigger::PrePush, changes),
+        Err(VcsError::Scope(why)) => return failed(why),
+        Err(VcsError::Unread(why)) => unchecked(input.on_unread, &why),
+    };
+    let mut error = None;
+    let (state, outcome) = if response.decision != Decision::Allow {
+        ("not-pushed", VerbOutcome::Blocked)
+    } else if input.dry_run {
+        ("would-push", VerbOutcome::Pass)
+    } else {
+        match vcs.push(&target) {
+            Ok(()) => ("pushed", VerbOutcome::Pass),
+            Err(why) => {
+                error = Some(why);
+                ("not-pushed", VerbOutcome::Error)
+            }
+        }
+    };
+    let mut actions = vec![action(
+        state,
+        format!("{} to {}", target.branch, target.remote),
+    )];
+    let more = commits.len() > LISTED_COMMITS;
+    actions.extend(
+        commits
+            .into_iter()
+            .take(LISTED_COMMITS)
+            .map(|line| action("commit", line)),
+    );
+    if more {
+        actions.push(action("commit", "and more".into()));
+    }
+    changed("push", outcome, input.dry_run, actions, error, response)
+}
+
+fn changed(
+    verb: &str,
+    outcome: VerbOutcome,
+    dry_run: bool,
+    actions: Vec<VerbAction>,
+    error: Option<String>,
+    response: HookEvalResponse,
+) -> Checked {
+    Checked {
+        result: VerbResult {
+            dry_run,
+            findings: response.findings.clone(),
+            actions,
+            degraded: response.degraded.clone(),
+            error,
+            ..result(verb, outcome)
+        },
+        response: Some(response),
     }
 }
 
@@ -461,6 +659,99 @@ mod tests {
         let checked = check(&repo, &judge, &input(&[], false));
         assert_eq!(checked.result.outcome, VerbOutcome::Error);
         assert!(judge.asked.borrow().is_empty());
+    }
+
+    /// Records what it was told to write.
+    #[derive(Default)]
+    struct Writing {
+        files: Vec<&'static str>,
+        merging: bool,
+        fails: bool,
+        wrote: RefCell<Vec<&'static str>>,
+    }
+
+    impl Vcs for Writing {
+        fn changes(&self, scope: &Scope) -> Result<Changes, VcsError> {
+            Repo(Ok(self.files.clone())).changes(scope)
+        }
+    }
+
+    impl VcsWrite for Writing {
+        fn merging(&self) -> bool {
+            self.merging
+        }
+        fn commit(&self, _: &Message) -> Result<(), String> {
+            self.wrote.borrow_mut().push("commit");
+            match self.fails {
+                true => Err("git commit exited 1".into()),
+                false => Ok(()),
+            }
+        }
+        fn target(&self, _: Option<&str>, _: Option<&str>) -> Result<Target, String> {
+            Ok(Target {
+                remote: "origin".into(),
+                branch: "main".into(),
+            })
+        }
+        fn outgoing(&self, _: &Target) -> Result<Vec<String>, String> {
+            Ok(vec!["c".into(); LISTED_COMMITS + 1])
+        }
+        fn push(&self, _: &Target) -> Result<(), String> {
+            self.wrote.borrow_mut().push("push");
+            Ok(())
+        }
+    }
+
+    fn both(vcs: &Writing, judge: &dyn Judge, dry_run: bool) -> [VerbResult; 2] {
+        let on_unread = FailAction::Warn;
+        let message = Message::Editor;
+        let commit_input = CommitInput {
+            message,
+            dry_run,
+            on_unread,
+        };
+        let push_input = PushInput {
+            remote: None,
+            branch: None,
+            dry_run,
+            on_unread,
+        };
+        [
+            commit(vcs, judge, &commit_input).result,
+            push(vcs, judge, &push_input).result,
+        ]
+    }
+
+    #[test]
+    fn git_writes_only_after_allow_and_never_in_a_dry_run() {
+        let vcs = Writing {
+            files: vec!["a"],
+            ..Writing::default()
+        };
+        for result in both(&vcs, &Patching { rules: &["r"] }, false) {
+            assert_eq!(result.outcome, VerbOutcome::Blocked);
+        }
+        for result in both(&vcs, &Fixed::default(), true) {
+            assert_eq!(result.outcome, VerbOutcome::Pass);
+        }
+        assert!(vcs.wrote.borrow().is_empty());
+        let [committed, pushed] = both(&vcs, &Fixed::default(), false);
+        assert_eq!(*vcs.wrote.borrow(), ["commit", "push"]);
+        assert_eq!(committed.actions[1].detail, "added a");
+        assert_eq!(pushed.actions[0].detail, "main to origin");
+        assert_eq!(pushed.actions.len(), LISTED_COMMITS + 2);
+    }
+
+    #[test]
+    fn nothing_staged_is_an_error_unless_merging() {
+        let mut vcs = Writing::default();
+        let [committed, _] = both(&vcs, &Fixed::default(), false);
+        assert_eq!(committed.outcome, VerbOutcome::Error);
+        vcs.merging = true;
+        vcs.fails = true;
+        let [committed, _] = both(&vcs, &Fixed::default(), false);
+        assert_eq!(committed.error.as_deref(), Some("git commit exited 1"));
+        assert_eq!(committed.actions[0].action, "not-committed");
     }
 
     #[test]

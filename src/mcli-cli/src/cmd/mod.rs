@@ -1,6 +1,7 @@
 //! The command tree. Each plan adds its commands here.
 
 pub(crate) mod agent;
+mod change;
 mod check;
 mod config;
 mod doctor;
@@ -181,6 +182,34 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Check what is staged, then `git commit` it
+    Commit {
+        /// The commit message
+        #[arg(short, long, allow_hyphen_values = true, conflicts_with = "file")]
+        message: Option<String>,
+        /// Read the commit message from a file; `-` is standard input
+        #[arg(short = 'F', long, allow_hyphen_values = true)]
+        file: Option<String>,
+        /// Show what would be committed
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check the commits a remote lacks, then `git push` the branch
+    Push {
+        /// A configured remote; default: where git would push the branch
+        remote: Option<String>,
+        /// A local branch; default: the current one
+        branch: Option<String>,
+        /// Show what would be pushed
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Say what a rule does, why it is in force and where it comes from
     Explain {
         /// The id a finding shows
@@ -221,6 +250,18 @@ impl Command {
                 strict,
                 json,
             } => Ok(check::run(env, &paths, range, strict, json)),
+            Command::Commit {
+                message,
+                file,
+                dry_run,
+                json,
+            } => Ok(change::commit(env, message, file, dry_run, json)),
+            Command::Push {
+                remote,
+                branch,
+                dry_run,
+                json,
+            } => Ok(change::push(env, remote, branch, dry_run, json)),
             Command::Remediate { dry_run, json } => Ok(remediate::run(env, dry_run, json)),
             Command::Explain { rule_id, json } => Ok(explain::run(env, &rule_id, json)),
             Command::Hook { event, args, home } => {

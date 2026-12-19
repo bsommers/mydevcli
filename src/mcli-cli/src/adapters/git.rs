@@ -120,6 +120,134 @@ pub fn range(root: &Path, from: &str, to: &str) -> Result<Changes, AdapterError>
     Ok(changes)
 }
 
+/// The commit and file changes `branch` has that `remote` is not known to hold.
+pub fn outgoing(root: &Path, remote: &str, branch: &str) -> Result<Changes, AdapterError> {
+    let mut changes = Changes::default();
+    let not = format!("--remotes={remote}");
+    let raw = published(root, &format!("refs/heads/{branch}"), &not)?;
+    collect(&raw, &mut BTreeSet::new(), &mut changes);
+    Ok(changes)
+}
+
+/// One line for each of those commits, newest first, at most `max`.
+pub fn outgoing_commits(
+    root: &Path,
+    remote: &str,
+    branch: &str,
+    max: usize,
+) -> Result<Vec<String>, AdapterError> {
+    let raw = git(
+        root,
+        &[
+            "log",
+            "--no-show-signature",
+            "--format=%h %s",
+            &format!("--max-count={max}"),
+            &format!("refs/heads/{branch}"),
+            "--not",
+            &format!("--remotes={remote}"),
+            "--",
+        ],
+    )?;
+    Ok(String::from_utf8_lossy(&raw)
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
+pub fn merging(root: &Path) -> bool {
+    git(root, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).is_ok()
+}
+
+/// The configured remote and local branch named, or else the current branch and
+/// where git would push it. A name that is neither is refused, so no URL, path
+/// or refspec reaches `git push`.
+pub fn target(
+    root: &Path,
+    remote: Option<&str>,
+    branch: Option<&str>,
+) -> Result<(String, String), AdapterError> {
+    let branch = match branch {
+        Some(branch) => branch.to_owned(),
+        None => git(root, &["symbolic-ref", "--quiet", "HEAD"])
+            .ok()
+            .and_then(|out| {
+                let head = String::from_utf8(out).ok()?;
+                Some(head.trim_end().strip_prefix("refs/heads/")?.to_owned())
+            })
+            .ok_or_else(|| AdapterError("HEAD is not on a branch".into()))?,
+    };
+    let full = format!("refs/heads/{branch}");
+    // `show-ref` takes exact ref names only, never a revision such as `main~1`.
+    git(root, &["show-ref", "--verify", "--quiet", &full])
+        .map_err(|_| AdapterError(format!("{branch:?} is not a local branch")))?;
+    let remote = match remote {
+        Some(remote) => remote.to_owned(),
+        None => {
+            let set = git(
+                root,
+                &["for-each-ref", "--format=%(push:remotename)", &full],
+            )?;
+            match String::from_utf8_lossy(&set).trim_end() {
+                "" => "origin".to_owned(),
+                name => name.to_owned(),
+            }
+        }
+    };
+    let known = git(root, &["remote"])?;
+    if !String::from_utf8_lossy(&known)
+        .lines()
+        .any(|name| name == remote)
+    {
+        return Err(AdapterError(format!(
+            "{remote:?} is not a configured remote"
+        )));
+    }
+    Ok((remote, branch))
+}
+
+/// `git commit` or `git push`, on the terminal. With `quiet_stdout`, what git
+/// and the hooks print on stdout goes to stderr instead, keeping stdout for the result.
+fn write(dir: &Path, args: &[&str], quiet_stdout: bool) -> Result<(), AdapterError> {
+    let mut command = Command::new("git");
+    command.args(args).current_dir(dir);
+    if quiet_stdout {
+        command.stdout(std::io::stderr());
+    }
+    let status = command
+        .status()
+        .map_err(|e| AdapterError(format!("cannot run git: {e}")))?;
+    match status.success() {
+        true => Ok(()),
+        false => Err(AdapterError(format!("git {} failed: {status}", args[0]))),
+    }
+}
+
+/// Commits the index as it is. `message` is one `--message=` or `--file=`
+/// argument, relative to `cwd`; without one git opens the editor.
+pub fn commit(cwd: &Path, message: Option<&str>) -> Result<(), AdapterError> {
+    let mut args = vec!["commit"];
+    args.extend(message);
+    write(cwd, &args, message.is_some())
+}
+
+/// `branch` to the same name on `remote`: no force, delete, mirror or tags.
+pub fn push(root: &Path, remote: &str, branch: &str) -> Result<(), AdapterError> {
+    let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
+    write(
+        root,
+        &[
+            "push",
+            "--no-follow-tags",
+            "--recurse-submodules=no",
+            "--",
+            remote,
+            &refspec,
+        ],
+        true,
+    )
+}
+
 /// Whether `dir` is inside a worktree, rather than a bare one or no repository.
 pub fn in_worktree(dir: &Path) -> bool {
     git(dir, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|out| out.starts_with(b"true"))

@@ -166,7 +166,12 @@ fn git_hook(env: &dyn Env, home: &McliHome, trigger: Trigger, args: &[String]) -
     let response = match changes {
         Ok(changes) => {
             let bypass = env.var(BYPASS).is_some_and(|reason| !reason.is_empty());
-            check(home, "git", trigger, &root, action, changes, bypass)
+            let actor = Actor {
+                surface: "git".into(),
+                surface_version: String::new(),
+                session_id: None,
+            };
+            check(home, actor, trigger, &root, action, changes, bypass)
         }
         Err(AdapterError(why)) => unchecked(action, &why),
     };
@@ -227,11 +232,11 @@ fn post_commit(home: &McliHome) -> AdapterOutput {
     }
 }
 
-/// One verdict on `changes`; `surface` names who is asking. The hooks and
-/// `mcli check` both come through here, so they cannot disagree.
+/// One verdict on `changes`; `actor` names who is asking. The hooks and
+/// the verbs both come through here, so they cannot disagree.
 pub(crate) fn check(
     home: &McliHome,
-    surface: &str,
+    actor: Actor,
     trigger: Trigger,
     root: &Path,
     action: FailAction,
@@ -245,11 +250,7 @@ pub(crate) fn check(
         trace_id,
         trigger,
         workspace_root: root.to_string_lossy().into_owned(),
-        actor: Actor {
-            surface: surface.into(),
-            surface_version: String::new(),
-            session_id: None,
-        },
+        actor,
         payload: Payload::Git {
             staged: changes.staged.clone(),
         },

@@ -192,11 +192,23 @@ commits or pushes on its own; every dry run leaves no trace in the repo.
 
 ## As built
 
-Tasks 1 (for `check`, `explain` and `remediate`), 2, 3 and 4.
+Tasks 1 (for `check`, `explain`, `remediate`, `commit`, `push` and `scan`), 2, 3, 4, 5 and 6.
 
 - `mcli check [PATH...] [--range <a>..<b>] [--strict] [--json]`. The use case and its `Vcs` and
   `Judge` ports are in `mcli-domain::verbs`; `Judge` is the hook's own evaluation, so the two
   agree, including with the agent down. The request names its surface `cli`.
+- `mcli commit [-m <msg> | -F <file>] [--dry-run] [--json]` judges what is staged, then runs
+  `git commit` where the command was run. Without `-m` or `-F` git opens its editor; with
+  `--json` or no terminal that is a usage error. Nothing staged is an error unless a merge is
+  in progress.
+- `mcli push [<remote> [<branch>]] [--dry-run] [--json]` takes a configured remote and a local
+  branch only, judges every blob the remote is not known to hold, then pushes
+  `refs/heads/<branch>` to the same name, with no tags or submodules. The default remote is
+  where git would push the branch, else `origin`.
+- Both list what they commit or push (the first 100 commits). Anything but allow stops before
+  git writes, and every git hook still runs. With a message, git's output goes to stderr.
+- A verb run inside Claude Code (`CLAUDECODE`) names that surface and session in its
+  request, so the agent's PROV-O record names the session acting for the developer.
 - The envelope is `contracts/schemas/verb-result.schema.json` (`mcli.verb.v1`). It has an
   optional `error` text for `outcome: error`. A patch is an action `patch-offered`.
 - `--range` is judged as `pre-push` judges: every blob the range would publish.
@@ -211,8 +223,18 @@ Tasks 1 (for `check`, `explain` and `remediate`), 2, 3 and 4.
   `patched`, `would-patch` and `unpatched`; a dry run prints the diffs (not with `--json`).
   It passes only if every blocking finding is in a file that was patched and has findings of
   one rule, since a patch does not say what it fixes.
+- `mcli scan [PATH...] [--strict] [--json]`: every file the index tracks (`Listing` port),
+  judged as `pre-commit` judges, in batches of at most 200 files or 16 MiB so memory stays
+  bounded. Skipped, and named in `degraded` (the first 50, then a count): files over 2 MiB (the
+  engine's limit, over which it refuses a whole request), symbolic links, submodules and paths
+  the contract cannot carry. Binary files are sent; the engine reads them lossily. A scan with
+  nothing under the given paths is an error. TC-12 is `tests/torture/scan_large_tree.rs`.
 
 Gaps:
+
+- `scan` reads the index, so untracked files and unstaged edits are not scanned. It has no
+  `--only`, and does not yet list which rules and areas ran (the threat table asks for it).
+  It offers no patch: batches mix files.
 
 - `remediate` takes no finding ids (findings have none) and patches only what a verdict
   carries: enforced rules, one patch per file per run. Stage and run it again for more.
@@ -220,6 +242,11 @@ Gaps:
   for plan 25. The MCP `explain_finding` tool still reads the packs itself, without the
   organisation layer.
 - `--only` is not offered: no rule or finding names an area yet (a pack contract change, G10).
-- PROV-O comes from the agent's record of the evaluation; the acting agent and on whose
-  behalf are task 5. `remediate` records no activity of its own. Nothing is recorded when the agent is down.
+- PROV-O comes from the agent's record of the evaluation. The acting agent is self-declared
+  by the environment; only Claude Code is detected. There is no activity of its own for a
+  commit, push or remediation, and a dry run is not marked as one. Nothing is recorded when
+  the agent is down.
+- `push` asks no server what it holds: it goes by the remote-tracking refs, which may be
+  stale or, with a separate `pushurl`, describe another repository. An installed `pre-push`
+  hook judges again with what the server says.
 - The other verbs are not built.
