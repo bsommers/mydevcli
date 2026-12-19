@@ -639,6 +639,131 @@ fn changed(
     }
 }
 
+/// A test runner: a program and its arguments, never a shell line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Runner {
+    pub program: &'static str,
+    pub args: Vec<String>,
+}
+
+impl Runner {
+    /// As typed, for the person to read.
+    pub fn line(&self) -> String {
+        std::iter::once(self.program)
+            .chain(self.args.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+/// The repository's files, and where tests run.
+pub trait Project {
+    /// Whether a file of this name is in the top directory of the worktree.
+    fn has(&self, name: &str) -> bool;
+    /// Whether `package.json` names a test script.
+    fn npm_test(&self) -> bool;
+    /// Runs `runner` in the worktree and says its exit code (`None`: no code, as
+    /// when a signal ended it). The error is why it could not start.
+    fn run(&self, runner: &Runner) -> Result<Option<i32>, String>;
+}
+
+pub struct TestInput {
+    /// Appended to the one runner; refused when several are found.
+    pub extra: Vec<String>,
+    pub dry_run: bool,
+}
+
+/// The fixed table of toolchains: what a repository's files detect. No file
+/// and no pack adds a row (24-TC-09).
+pub fn detect(project: &dyn Project) -> Vec<Runner> {
+    let row = |program, args: &[&str]| Runner {
+        program,
+        args: args.iter().map(|a| (*a).to_string()).collect(),
+    };
+    let mut found = Vec::new();
+    if project.has("Cargo.toml") {
+        found.push(row("cargo", &["test"]));
+    }
+    if project.has("go.mod") {
+        found.push(row("go", &["test", "./..."]));
+    }
+    if ["pytest.ini", "conftest.py", "pyproject.toml"]
+        .iter()
+        .any(|f| project.has(f))
+    {
+        found.push(row("pytest", &[]));
+    }
+    if project.npm_test() {
+        found.push(row("npm", &["test"]));
+    }
+    found
+}
+
+/// A `test` that could not be made.
+pub fn test_failed(why: String, dry_run: bool) -> Checked {
+    Checked {
+        result: VerbResult {
+            dry_run,
+            error: Some(why),
+            ..result("test", VerbOutcome::Error)
+        },
+        response: None,
+    }
+}
+
+/// Runs the tests the table detects, each as typing it would. A failed run is
+/// `blocked`; the runner's own exit code is in the action, not passed through.
+pub fn test(project: &dyn Project, input: &TestInput) -> Checked {
+    let failed = |why: String| test_failed(why, input.dry_run);
+    let mut runners = detect(project);
+    if runners.is_empty() {
+        return failed(
+            "no test runner detected (Cargo.toml, go.mod, pytest.ini, conftest.py, \
+             pyproject.toml, or a package.json test script)"
+                .into(),
+        );
+    }
+    if !input.extra.is_empty() {
+        if runners.len() > 1 {
+            let names: Vec<_> = runners.iter().map(Runner::line).collect();
+            return failed(format!(
+                "arguments for the runner are ambiguous: found {}",
+                names.join(" and ")
+            ));
+        }
+        runners[0].args.extend(input.extra.iter().cloned());
+    }
+    let mut actions = Vec::new();
+    let mut outcome = VerbOutcome::Pass;
+    for runner in &runners {
+        let line = runner.line();
+        if input.dry_run {
+            actions.push(action("would-run", line));
+            continue;
+        }
+        match project.run(runner) {
+            Ok(Some(0)) => actions.push(action("passed", line)),
+            Ok(code) => {
+                outcome = VerbOutcome::Blocked;
+                let how = code.map_or("no exit code".to_string(), |c| format!("exit {c}"));
+                actions.push(action("failed", format!("{line}: {how}")));
+            }
+            Err(why) => {
+                outcome = VerbOutcome::Blocked;
+                actions.push(action("failed", format!("{line}: cannot run: {why}")));
+            }
+        }
+    }
+    Checked {
+        result: VerbResult {
+            dry_run: input.dry_run,
+            actions,
+            ..result("test", outcome)
+        },
+        response: None,
+    }
+}
+
 /// The result of `explain`: a rule found, or why there is none to show.
 pub fn explained(found: Result<Explanation, String>, degraded: Vec<String>) -> VerbResult {
     let done = |outcome| VerbResult {
@@ -945,5 +1070,87 @@ mod tests {
             assert_eq!(checked.result.outcome, outcome);
             assert_eq!(checked.result.degraded, ["agent"]);
         }
+    }
+
+    struct Proj {
+        files: Vec<&'static str>,
+        npm: bool,
+        code: Result<Option<i32>, String>,
+        ran: RefCell<Vec<String>>,
+    }
+
+    impl Proj {
+        fn new(files: &[&'static str]) -> Self {
+            Proj {
+                files: files.to_vec(),
+                npm: false,
+                code: Ok(Some(0)),
+                ran: RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl Project for Proj {
+        fn has(&self, name: &str) -> bool {
+            self.files.contains(&name)
+        }
+        fn npm_test(&self) -> bool {
+            self.npm
+        }
+        fn run(&self, runner: &Runner) -> Result<Option<i32>, String> {
+            self.ran.borrow_mut().push(runner.line());
+            self.code.clone()
+        }
+    }
+
+    fn tin(extra: &[&str], dry_run: bool) -> TestInput {
+        TestInput {
+            extra: extra.iter().map(|a| a.to_string()).collect(),
+            dry_run,
+        }
+    }
+
+    #[test]
+    fn test_runs_what_the_table_detects_and_nothing_else() {
+        let mut project = Proj::new(&["Cargo.toml", "go.mod", "Makefile"]);
+        project.npm = true;
+        let done = test(&project, &tin(&[], false));
+        assert_eq!(done.result.outcome, VerbOutcome::Pass);
+        assert_eq!(
+            *project.ran.borrow(),
+            ["cargo test", "go test ./...", "npm test"]
+        );
+    }
+
+    #[test]
+    fn test_reports_failure_and_never_runs_on_a_dry_run() {
+        let mut project = Proj::new(&["Cargo.toml"]);
+        project.code = Ok(Some(101));
+        let done = test(&project, &tin(&["--", "-q"], false));
+        assert_eq!(done.result.outcome, VerbOutcome::Blocked);
+        assert_eq!(done.result.actions[0].detail, "cargo test -- -q: exit 101");
+        let project = Proj::new(&["Cargo.toml"]);
+        let done = test(&project, &tin(&[], true));
+        assert_eq!(done.result.outcome, VerbOutcome::Pass);
+        assert_eq!(done.result.actions[0].action, "would-run");
+        assert!(project.ran.borrow().is_empty());
+    }
+
+    #[test]
+    fn test_with_no_runner_or_ambiguous_arguments_is_an_error() {
+        let none = test(&Proj::new(&["Makefile"]), &tin(&[], false));
+        assert_eq!(none.result.outcome, VerbOutcome::Error);
+        let two = Proj::new(&["Cargo.toml", "go.mod"]);
+        let done = test(&two, &tin(&["x"], false));
+        assert_eq!(done.result.outcome, VerbOutcome::Error);
+        assert!(two.ran.borrow().is_empty());
+    }
+
+    #[test]
+    fn test_that_cannot_start_is_blocked() {
+        let mut project = Proj::new(&["go.mod"]);
+        project.code = Err("not found".into());
+        let done = test(&project, &tin(&[], false));
+        assert_eq!(done.result.outcome, VerbOutcome::Blocked);
     }
 }

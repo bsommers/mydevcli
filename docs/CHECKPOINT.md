@@ -1,4 +1,4 @@
-# Checkpoint (2026-12-18, plan 24 tasks 1-6 built and committed locally)
+# Checkpoint (2026-12-19, plan 24 tasks 1-7 built; task 7 uncommitted)
 
 ## State
 
@@ -15,7 +15,7 @@
 
 ## Next step
 
-Task 7, `test` (24-TC-09).
+Commit task 7 (`test`, 24-TC-09, needs the owner's yes), then task 8, `report` (24-TC-11, 13).
 
 Task 5 design was the agent's and the owner has not reviewed it: only Claude Code is detected
 as an assistant; `push` takes configured remotes and local branches only.

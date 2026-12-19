@@ -192,7 +192,7 @@ commits or pushes on its own; every dry run leaves no trace in the repo.
 
 ## As built
 
-Tasks 1 (for `check`, `explain`, `remediate`, `commit`, `push` and `scan`), 2, 3, 4, 5 and 6.
+Tasks 1 (for `check`, `explain`, `remediate`, `commit`, `push`, `scan` and `test`), 2, 3, 4, 5, 6 and 7.
 
 - `mcli check [PATH...] [--range <a>..<b>] [--strict] [--json]`. The use case and its `Vcs` and
   `Judge` ports are in `mcli-domain::verbs`; `Judge` is the hook's own evaluation, so the two
@@ -229,8 +229,21 @@ Tasks 1 (for `check`, `explain`, `remediate`, `commit`, `push` and `scan`), 2, 3
   engine's limit, over which it refuses a whole request), symbolic links, submodules and paths
   the contract cannot carry. Binary files are sent; the engine reads them lossily. A scan with
   nothing under the given paths is an error. TC-12 is `tests/torture/scan_large_tree.rs`.
+- `mcli test [--dry-run] [--json] [-- <runner args>]`: runs every toolchain a fixed table
+  detects in the worktree's top directory (`Cargo.toml`: `cargo test`; `go.mod`: `go test
+  ./...`; `pytest.ini`, `conftest.py` or `pyproject.toml`: `pytest`; a `package.json` with a
+  `test` script: `npm test`), each as a program and arguments, never a shell line. The command
+  is printed to stderr first and the runner's output follows it there, so `--json` stays
+  clean. Actions are `passed`, `failed` (with the runner's exit code) and `would-run`; a failed
+  run is `blocked` and exits 1. Nothing detected is an error. Arguments after `--` go to the
+  one runner, and are refused when the table finds several. No repository file or pack can add
+  a row or a command (TC-09 is `tests/security/test_verb.rs`).
 
 Gaps:
+
+- `test` has no runner from the `Org` or `Local` config layer, since the config schema has no
+  key for one. It records nothing (no `verb.ran` event, no lineage entry), so plan 13 cannot
+  yet say a test ran. It runs the runner with the caller's whole environment.
 
 - `scan` reads the index, so untracked files and unstaged edits are not scanned. It has no
   `--only`, and does not yet list which rules and areas ran (the threat table asks for it).

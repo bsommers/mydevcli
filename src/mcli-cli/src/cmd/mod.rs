@@ -20,6 +20,7 @@ mod scan;
 mod stats;
 mod sync;
 mod telemetry;
+mod testrun;
 
 use std::path::PathBuf;
 
@@ -194,6 +195,18 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Run the repository's tests, as the toolchain it uses would
+    Test {
+        /// Show the command without running it
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+        /// Passed to the one runner, after `--`
+        #[arg(last = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Check what is staged, then `git commit` it
     Commit {
         /// The commit message
@@ -279,6 +292,11 @@ impl Command {
                 dry_run,
                 json,
             } => Ok(change::push(env, remote, branch, dry_run, json)),
+            Command::Test {
+                dry_run,
+                json,
+                args,
+            } => Ok(testrun::run(env, args, dry_run, json)),
             Command::Remediate { dry_run, json } => Ok(remediate::run(env, dry_run, json)),
             Command::Explain { rule_id, json } => Ok(explain::run(env, &rule_id, json)),
             Command::Hook { event, args, home } => {
