@@ -1,24 +1,31 @@
-# Checkpoint (2026-12-19, plan 24 tasks 1-8 built; task 8 uncommitted)
+# Checkpoint (2026-12-19, plan 24 tasks 1-8 built and committed locally)
 
 ## State
 
 - Branch `feat/verbs`, local only, cut from `feat/mcp` at `af5f97b`; nothing pushed, no pull requests.
-- Plan 24 is committed in six local commits: `check`, `explain`, `remediate`, `commit` and
-  `push`, then `scan`. Another session in this worktree wrote `scan` and its 24-TC-12 test; it
-  is its own commit.
-- `scan` is in the "As built" section of plan 24 and the README. Known gaps: it skips symlinks, submodules and oversized files but not binary ones, and it
-  does not list the rules that ran (the plan's threat table asks for that).
-- Full gate `scripts/verify.sh`: 108/108 PASS on 2026-12-19, with `report` built (uncommitted).
+- Plan 24 is in nine local commits, newest first: `report` (`4f1a91f`), `test` (`4da6c91`), a
+  README and checkpoint commit, `scan`, `commit` and `push`, `remediate`, `explain`, `check`.
+  Another session in this worktree wrote `scan` and its 24-TC-12 test; it is its own commit.
+- All eight tasks are built. Full gate `scripts/verify.sh`: 108/108 PASS on 2026-12-19, run on
+  the tree of `4f1a91f`.
+- Gaps are in plan 24's "As built" section. The ones that matter: `scan` does not skip binary
+  files, does not list the rules that ran and does not name missing providers; `test` takes no
+  runner from the config layers and records nothing; `report` only counts (findings are not
+  stored) and its `--since` does not narrow the event totals.
+- Commits `cd516ac` and `37bd295` were built from saved trees and never gated alone.
 - Several sessions can edit this worktree: look at `git status` before `git add -A`.
 - `.claude/` stays untracked; never `git add` it.
 - No background jobs running.
 
 ## Next step
 
-Commit task 8 (`report`, 24-TC-11 and 13, needs the owner's yes). Plan 24 then has all eight tasks; the open gaps are in its "As built" section.
+The owner's call: pull requests for `feat/mcp` into `main`, then `feat/verbs` into `feat/mcp`
+or `main` (offered, not answered). Nothing was opened. A `/release` waits on that merge, and
+on the "Waiting on owner" answers below.
 
-Task 5 design was the agent's and the owner has not reviewed it: only Claude Code is detected
-as an assistant; `push` takes configured remotes and local branches only.
+Task 5 and 7 designs were the agent's and the owner has not reviewed them: only Claude Code is
+detected as an assistant; `push` takes configured remotes and local branches only; `test` runs
+every toolchain a fixed table detects, and a `package.json` test script counts as one.
 
 Baseline: `scripts/verify.sh --quick`.
 
@@ -26,7 +33,8 @@ Baseline: `scripts/verify.sh --quick`.
 
 The owner said, verbatim: "yes, start plan 24 on a local branch" (asked as: the command frame and
 `mcli check`, without pushing). Then: "commit it to feat/verbs", "yes, make those three commits
-locally, no push" and "split the scan files into their own local commit" (all used up).
+locally, no push", "split the scan files into their own local commit", and "yes, commit
+those locally" (three times, for the README, `test` and `report`). All used up.
 Nothing approves a further commit, push or pull request.
 
 ## Dead ends and traps
