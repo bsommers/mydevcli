@@ -24,5 +24,30 @@
   "degraded": [
     "packs"
   ],
-  "error": "not inside a git worktree"
+  "error": "not inside a git worktree",
+  "explanation": {
+    "rule_id": "acme/no-eval",
+    "severity": "high",
+    "mode": "enforce",
+    "on_unavailable": "fail_closed",
+    "bypassable": false,
+    "downgradable": false,
+    "triggers": [
+      "git:pre-commit"
+    ],
+    "set_by": {
+      "mode": "org"
+    },
+    "pack": "acme@1.0.0",
+    "reference": "https://example.org/standard#4",
+    "concepts": [
+      {
+        "id": "sec:sql-injection",
+        "label": "SQL injection",
+        "source": "https://example.org/cwe"
+      }
+    ],
+    "remediation": "Parse the value instead.",
+    "remediation_pattern": "acme/safe-parse"
+  }
 }

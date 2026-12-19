@@ -207,3 +207,61 @@ fn the_repository_is_left_as_it_was() {
     check(&sandbox, &repo, &[]);
     assert_eq!(support::snapshot(&repo), before);
 }
+
+fn explain(sandbox: &Sandbox, repo: &Path, args: &[&str]) -> Output {
+    sandbox.mcli(repo, &[&["explain"], args].concat(), b"")
+}
+
+// The real daemon: what is explained is what it enforces.
+#[test]
+fn explain_shows_a_rule_in_force_and_who_set_it() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.repo("r");
+    let rule = "guard/secret-file-read";
+    write(
+        &repo.join(".mcli.yaml"),
+        &format!("rules:\n  {rule}: {{mode: enforce}}\n"),
+    );
+
+    let out = explain(&sandbox, &repo, &[rule, "--json"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let result = envelope(&out);
+    assert_eq!(result["verb"], "explain");
+    assert_eq!(result["outcome"], "pass");
+    let explanation = &result["explanation"];
+    assert_eq!(explanation["rule_id"], rule);
+    assert_eq!(explanation["mode"], "enforce");
+    assert_eq!(explanation["set_by"]["mode"], "repo");
+
+    let out = explain(&sandbox, &repo, &[rule]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let said = text(&out);
+    for part in [
+        "mode: enforce",
+        "mode set by: repo",
+        "from: built into mcli",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+
+    for unknown in ["no/such-rule", "a&workspace=/x"] {
+        let out = explain(&sandbox, &repo, &[unknown, "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+        assert_eq!(envelope(&out)["outcome"], "error");
+    }
+}
+
+// 24-TC-01
+#[test]
+fn explain_usage_and_no_agent() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.repo("r");
+    for bad in [&[][..], &["r", "--dry-run"], &["r", "s"]] {
+        let out = explain(&sandbox, &repo, bad);
+        assert_eq!(out.status.code(), Some(2), "{bad:?}: {}", text(&out));
+    }
+    sandbox.keep_daemon_down();
+    let out = explain(&sandbox, &repo, &["r", "--json"]);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert_eq!(envelope(&out)["outcome"], "error");
+}

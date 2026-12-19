@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use mcli_contracts::{HookEvalResponse, StagedFile, Trigger, VerbOutcome, VerbResult, VERB_SCHEMA};
+use mcli_contracts::{
+    Explanation, HookEvalResponse, StagedFile, Trigger, VerbOutcome, VerbResult, VERB_SCHEMA,
+};
 use mcli_core::Decision;
 
 use crate::fallback::{unchecked, FailAction};
@@ -78,16 +80,17 @@ pub struct Checked {
     pub response: Option<HookEvalResponse>,
 }
 
-fn result(outcome: VerbOutcome) -> VerbResult {
+fn result(verb: &str, outcome: VerbOutcome) -> VerbResult {
     VerbResult {
         schema: VERB_SCHEMA.into(),
-        verb: "check".into(),
+        verb: verb.into(),
         outcome,
         dry_run: false,
         findings: Vec::new(),
         actions: Vec::new(),
         degraded: Vec::new(),
         error: None,
+        explanation: None,
     }
 }
 
@@ -96,7 +99,7 @@ pub fn check_failed(why: String) -> Checked {
     Checked {
         result: VerbResult {
             error: Some(why),
-            ..result(VerbOutcome::Error)
+            ..result("check", VerbOutcome::Error)
         },
         response: None,
     }
@@ -124,13 +127,34 @@ pub fn check(vcs: &dyn Vcs, judge: &dyn Judge, input: &CheckInput) -> Checked {
         result: VerbResult {
             findings: response.findings.clone(),
             degraded: response.degraded.clone(),
-            ..result(if blocked {
-                VerbOutcome::Blocked
-            } else {
-                VerbOutcome::Pass
-            })
+            ..result(
+                "check",
+                if blocked {
+                    VerbOutcome::Blocked
+                } else {
+                    VerbOutcome::Pass
+                },
+            )
         },
         response: Some(response),
+    }
+}
+
+/// The result of `explain`: a rule found, or why there is none to show.
+pub fn explained(found: Result<Explanation, String>, degraded: Vec<String>) -> VerbResult {
+    let done = |outcome| VerbResult {
+        degraded,
+        ..result("explain", outcome)
+    };
+    match found {
+        Ok(explanation) => VerbResult {
+            explanation: Some(explanation),
+            ..done(VerbOutcome::Pass)
+        },
+        Err(why) => VerbResult {
+            error: Some(why),
+            ..done(VerbOutcome::Error)
+        },
     }
 }
 

@@ -4,6 +4,7 @@ pub(crate) mod agent;
 mod check;
 mod config;
 mod doctor;
+mod explain;
 mod lineage;
 mod mcp;
 mod ontology;
@@ -170,6 +171,14 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Say what a rule does, why it is in force and where it comes from
+    Explain {
+        /// The id a finding shows
+        rule_id: String,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Show where mcli keeps its state
     Paths {
         /// Print JSON
@@ -202,6 +211,7 @@ impl Command {
                 strict,
                 json,
             } => Ok(check::run(env, &paths, range, strict, json)),
+            Command::Explain { rule_id, json } => Ok(explain::run(env, &rule_id, json)),
             Command::Hook { event, args, home } => {
                 Ok(hook::run(env, home.as_deref(), &event, &args))
             }

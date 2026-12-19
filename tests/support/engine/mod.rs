@@ -55,6 +55,8 @@ pub fn rule(language: &str, query: &str, fix: Option<&str>) -> RulePolicy {
             language: Some(language.into()),
             source: query.as_bytes().to_vec(),
             remediation: fix.map(str::to_owned),
+            reference: None,
+            pack: "test@1.0.0".into(),
         })),
         ..RulePolicy::default()
     }
@@ -68,6 +70,8 @@ pub fn wasm_rule(wat: &str) -> RulePolicy {
             language: None,
             source: wat::parse_str(wat).unwrap(),
             remediation: None,
+            reference: None,
+            pack: "test@1.0.0".into(),
         })),
         ..RulePolicy::default()
     }

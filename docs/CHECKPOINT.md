@@ -1,10 +1,11 @@
-# Checkpoint (2026-12-15, plan 24 tasks 1-2)
+# Checkpoint (2026-12-16, plan 24 tasks 1-3)
 
 ## State
 
 - Branch `feat/verbs`, local only, cut from `feat/mcp` at `af5f97b`. `feat/mcp` is pushed and in
   sync with its remote. No pull requests.
 - Plan 24 `mcli check` is built and committed on `feat/verbs`, not pushed.
+- Plan 24 task 3, `mcli explain <rule-id>`, is built and **uncommitted** in the worktree.
   Gaps: the "As built" section of `plans/24-lifecycle-verbs.md`.
 - Full gate `scripts/verify.sh` on that tree: **100/100 PASS** (before this checkpoint edit).
 - `.claude/` stays untracked; never `git add` it.
@@ -12,7 +13,7 @@
 
 ## Next step
 
-Plan 24 task 3, `explain`, when the owner asks.
+Commit `explain` if the owner says so; then plan 24 task 4, `remediate`.
 Baseline: `scripts/verify.sh --quick`.
 
 ## Authorizations
@@ -67,7 +68,7 @@ overridable by a user pack; no signed end-to-end test; Linux only. Cleanups:
 
 ## Where to look
 
-- Verbs: `src/mcli-domain/src/verbs.rs`, `src/mcli-cli/src/cmd/check.rs`, `tests/system/verbs_cli.rs`.
+- Verbs: `src/mcli-domain/src/{verbs,explain}.rs`, `src/mcli-cli/src/cmd/{check,explain}.rs`, `tests/system/verbs_cli.rs`.
 - `plans/README.md` for plan status; each plan's "As built" section lists its gaps (24 is the latest).
 - Plan 08: `src/mcli-config`, `src/mcli-agent/src/settings.rs`, `src/mcli-cli/src/cmd/config.rs`.
 - Lineage: `src/mcli-lineage`, `src/mcli-agent/src/lineage.rs`, `src/mcli-cli/src/cmd/lineage.rs`.

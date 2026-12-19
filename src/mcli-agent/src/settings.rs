@@ -10,8 +10,11 @@ use std::time::SystemTime;
 
 use mcli_config::file::{self, LOCAL_FILE};
 use mcli_config::{merge, Effective, Layer, Parsed};
-use mcli_contracts::{OrgMcpResponse, OrgState, RequiredPack, TelemetryBundle};
+use mcli_contracts::{
+    Explanation, OrgMcpResponse, OrgState, Registry, RequiredPack, TelemetryBundle,
+};
 use mcli_core::{McliHome, Mode};
+use mcli_domain::explain;
 use mcli_domain::host::EvaluatorHost;
 use mcli_domain::policy::PolicySnapshot;
 use mcli_packs::{OrgError, VerifyError};
@@ -320,6 +323,46 @@ impl Settings {
             out["org"] = org;
         }
         out
+    }
+
+    /// One rule in force in `workspace`, `None` if there is none by that id,
+    /// and what could not be taken into account.
+    pub fn explain(
+        &self,
+        workspace: Option<&Path>,
+        rule_id: &str,
+    ) -> (Option<Explanation>, Vec<String>) {
+        let (base, mut layers, mut degraded) = {
+            let state = self.lock();
+            let mut degraded = Vec::new();
+            if state.error.is_some() {
+                degraded.push("local-config".to_string());
+            }
+            if state.org.error.is_some() || !state.missing().is_empty() {
+                degraded.push("org-config".to_string());
+            }
+            (state.base.clone(), state.layers(), degraded)
+        };
+        match workspace.and_then(file::repo) {
+            Some(Ok(repo)) => layers.push(repo),
+            Some(Err(_)) => degraded.push("repo-config".to_string()),
+            None => {}
+        }
+        let Effective {
+            snapshot, set_by, ..
+        } = merge(&base, &layers);
+        let explanation = snapshot.rules.get(rule_id).map(|rule| {
+            let by = ["mode", "on_unavailable", "bypassable", "downgradable"]
+                .iter()
+                .filter_map(|field| {
+                    let layer = set_by.get(&format!("rules.{rule_id}.{field}"))?;
+                    let layer = json!(layer).as_str()?.to_owned();
+                    Some(((*field).to_string(), layer))
+                })
+                .collect();
+            explain::explain(rule_id, rule, by, Registry::builtin())
+        });
+        (explanation, degraded)
     }
 
     /// Sets or, with `None`, removes one local value. A value that would loosen a

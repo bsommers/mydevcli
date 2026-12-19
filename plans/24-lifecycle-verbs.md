@@ -192,7 +192,7 @@ commits or pushes on its own; every dry run leaves no trace in the repo.
 
 ## As built
 
-Tasks 1 (for `check`) and 2.
+Tasks 1 (for `check` and `explain`), 2 and 3.
 
 - `mcli check [PATH...] [--range <a>..<b>] [--strict] [--json]`. The use case and its `Vcs` and
   `Judge` ports are in `mcli-domain::verbs`; `Judge` is the hook's own evaluation, so the two
@@ -202,9 +202,16 @@ Tasks 1 (for `check`) and 2.
 - `--range` is judged as `pre-push` judges: every blob the range would publish.
 - Errors, never a pass: not in a worktree, a revision that names no commit, a path outside
   the worktree, or paths under which nothing changed.
+- `mcli explain <rule-id> [--json]`: the rule as the agent enforces it here (`GET /v1/rules`),
+  with severity, mode, hooks, fallback, the layer that set each value, concept labels, the pack
+  or "built into mcli", the pack's `reference`, its remediation and pattern. The envelope gains
+  an optional `explanation`. An unknown rule exits 1; no agent exits 3.
 
 Gaps:
 
+- `explain` takes a rule id only: findings have no id of their own. Policies and waivers wait
+  for plan 25. The MCP `explain_finding` tool still reads the packs itself, without the
+  organisation layer.
 - `--only` is not offered: no rule or finding names an area yet (a pack contract change, G10).
 - PROV-O comes from the agent's record of the evaluation; the acting agent and on whose
   behalf are task 5. Nothing is recorded when the agent is down.

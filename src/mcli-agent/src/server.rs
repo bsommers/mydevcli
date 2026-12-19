@@ -397,6 +397,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/v1/mcp/events", post(proxied))
         .route("/v1/lineage/{*reference}", get(lineage_of))
         .route("/v1/config", get(config))
+        .route("/v1/rules", get(rule))
         .route("/v1/org/mcp", get(org_mcp))
         .route(
             "/v1/config/local/{*key}",
@@ -967,6 +968,30 @@ async fn config(
         noted(&settings, sink.as_deref());
         let workspace = query.workspace.filter(|w| w.is_absolute());
         Json(settings.effective(workspace.as_deref())).into_response()
+    })
+    .await
+    .unwrap_or_else(|_| internal())
+}
+
+#[derive(serde::Deserialize)]
+struct RuleQuery {
+    id: String,
+    workspace: Option<std::path::PathBuf>,
+}
+
+async fn rule(
+    State(app): State<Arc<App>>,
+    Extension(activity): Extension<Arc<Activity>>,
+    Query(query): Query<RuleQuery>,
+) -> Response {
+    let _busy = activity.busy();
+    let (settings, sink) = (app.settings.clone(), app.sink.clone());
+    tokio::task::spawn_blocking(move || {
+        noted(&settings, sink.as_deref());
+        let workspace = query.workspace.filter(|w| w.is_absolute());
+        let (explanation, degraded) = settings.explain(workspace.as_deref(), &query.id);
+        Json(serde_json::json!({ "explanation": explanation, "degraded": degraded }))
+            .into_response()
     })
     .await
     .unwrap_or_else(|_| internal())

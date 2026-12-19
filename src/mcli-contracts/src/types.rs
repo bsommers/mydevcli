@@ -622,4 +622,42 @@ pub struct VerbResult {
     pub degraded: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// What `explain` found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explanation: Option<Explanation>,
+}
+
+/// A concept of a rule, in words.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExplainedConcept {
+    pub id: String,
+    /// The id again when the registry does not know it.
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// A rule in force, and where it comes from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Explanation {
+    pub rule_id: String,
+    pub severity: Severity,
+    pub mode: RuleMode,
+    pub on_unavailable: OnUnavailable,
+    pub bypassable: bool,
+    pub downgradable: bool,
+    /// Hooks that run the rule; empty means all of them.
+    pub triggers: Vec<Trigger>,
+    /// Which configuration layer set each value a layer set.
+    pub set_by: BTreeMap<String, String>,
+    /// The pack as `name@version`; `None` for a rule built into mcli.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+    pub concepts: Vec<ExplainedConcept>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remediation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remediation_pattern: Option<String>,
 }
