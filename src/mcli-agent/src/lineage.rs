@@ -55,7 +55,7 @@ pub fn note_missed(home: &McliHome, n: u64) {
     }
 }
 
-fn missed(home: &McliHome) -> u64 {
+pub fn missed(home: &McliHome) -> u64 {
     std::fs::metadata(missed_path(home)).map_or(0, |m| m.len())
 }
 

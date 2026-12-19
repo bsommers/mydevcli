@@ -16,6 +16,7 @@ mod paths;
 mod pattern;
 mod probe;
 mod remediate;
+mod report;
 mod scan;
 mod stats;
 mod sync;
@@ -195,6 +196,18 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Account for what mcli observed here: local only, and not proof of compliance
+    Report {
+        /// What to report
+        #[arg(long, value_enum, default_value = "summary")]
+        kind: report::Kind,
+        /// Only records from the last 30m, 24h or 7d
+        #[arg(long, value_name = "AGE", value_parser = report::age)]
+        since: Option<u64>,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Run the repository's tests, as the toolchain it uses would
     Test {
         /// Show the command without running it
@@ -292,6 +305,7 @@ impl Command {
                 dry_run,
                 json,
             } => Ok(change::push(env, remote, branch, dry_run, json)),
+            Command::Report { kind, since, json } => Ok(report::run(env, kind, since, json)),
             Command::Test {
                 dry_run,
                 json,

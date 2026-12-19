@@ -192,7 +192,7 @@ commits or pushes on its own; every dry run leaves no trace in the repo.
 
 ## As built
 
-Tasks 1 (for `check`, `explain`, `remediate`, `commit`, `push`, `scan` and `test`), 2, 3, 4, 5, 6 and 7.
+Tasks 1 (for `check`, `explain`, `remediate`, `commit`, `push`, `scan`, `test` and `report`), 2, 3, 4, 5, 6, 7 and 8.
 
 - `mcli check [PATH...] [--range <a>..<b>] [--strict] [--json]`. The use case and its `Vcs` and
   `Judge` ports are in `mcli-domain::verbs`; `Judge` is the hook's own evaluation, so the two
@@ -238,8 +238,25 @@ Tasks 1 (for `check`, `explain`, `remediate`, `commit`, `push`, `scan` and `test
   run is `blocked` and exits 1. Nothing detected is an error. Arguments after `--` go to the
   one runner, and are refused when the table finds several. No repository file or pack can add
   a row or a command (TC-09 is `tests/security/test_verb.rs`).
+- `mcli report [--kind summary|findings|provenance|architecture] [--since <age>] [--json]`:
+  local only, and it succeeds with every source absent. It reads the event store's counters
+  and the lineage store (activities by outcome, and the rules that recorded activities used),
+  and says in `degraded` what is missing, partial or unreadable: no events, no lineage store,
+  events dropped, records that never reached the store, records pruned within the window,
+  and the architecture providers (plans 10 to 12, not built). The result is the verb
+  envelope: each fact is an action (`repo`, `telemetry`, `decisions`, `modes`, `activities`,
+  `outcomes`, `rule`, `note`), and the `note` says it records observed actions and is not
+  proof of compliance. `repo` is a keyed hash of the worktree root, as events carry. No path,
+  identity or commit id appears in either output (TC-13). `--since` takes `30m`, `24h` or
+  `7d` and filters the lineage counts only. TC-11 is `tests/smoke/report_cli.rs`, TC-13
+  `tests/security/report_canaries.rs`.
 
 Gaps:
+
+- `report` counts; it lists no individual finding, since findings are not stored. Event
+  totals are not by time, so `--since` does not narrow them and the report says so. There is
+  no `repo_id` before the machine has recorded an event. `scan` does not name missing
+  providers, which TC-11 asks of it too.
 
 - `test` has no runner from the `Org` or `Local` config layer, since the config schema has no
   key for one. It records nothing (no `verb.ran` event, no lineage entry), so plan 13 cannot

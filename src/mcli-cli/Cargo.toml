@@ -144,6 +144,14 @@ name = "test_cli"
 path = "../../tests/system/test_cli.rs"
 
 [[test]]
+name = "report_canaries"
+path = "../../tests/security/report_canaries.rs"
+
+[[test]]
+name = "report_cli"
+path = "../../tests/smoke/report_cli.rs"
+
+[[test]]
 name = "change_cli"
 path = "../../tests/system/change_cli.rs"
 

@@ -6,7 +6,7 @@ mod node;
 mod store;
 mod trace;
 
-pub use store::{Local, ProvStore, PruneReport};
+pub use store::{Local, ProvStore, PruneReport, Summary, SUMMARY_RULES};
 pub use trace::{trace, Edge, LineageGraph, Node, Ref, Relation};
 
 /// Most nodes one [`ProvStore::insert`] takes.

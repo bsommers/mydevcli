@@ -764,6 +764,177 @@ pub fn test(project: &dyn Project, input: &TestInput) -> Checked {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportKind {
+    Summary,
+    Findings,
+    Provenance,
+    Architecture,
+}
+
+pub struct ReportInput {
+    pub kind: ReportKind,
+    /// Only what was recorded in the last this many seconds.
+    pub since_secs: Option<u64>,
+}
+
+/// What the event store has counted since it began; it keeps no times.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Totals {
+    pub events: u64,
+    pub hooks: u64,
+    pub dropped: u64,
+    pub rejected: u64,
+    pub decisions: Vec<(String, u64)>,
+    pub modes: Vec<(String, u64)>,
+}
+
+/// What the lineage store holds, counted.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Lineage {
+    pub activities: u64,
+    pub outcomes: Vec<(String, u64)>,
+    pub rules: Vec<(String, u64)>,
+    /// Records that never reached the store.
+    pub lost: u64,
+    /// Records last seen longer ago than this many seconds may have been pruned.
+    pub pruned_before_secs: Option<u64>,
+}
+
+/// The local sources a report reads. An `Ok(None)` is a source that holds
+/// nothing yet; an error is one that could not be read.
+pub trait Evidence {
+    /// A keyed hash of the workspace root, if there is a worktree and a key.
+    fn repo_id(&self) -> Result<Option<String>, String>;
+    fn totals(&self) -> Result<Option<Totals>, String>;
+    fn lineage(&self, since_secs: Option<u64>) -> Result<Option<Lineage>, String>;
+}
+
+/// What a report says about itself.
+pub const REPORT_NOTE: &str = "this records observed actions on this machine; \
+     it is not proof of compliance";
+
+/// Providers of architecture and technology evidence (plans 10 to 12).
+const PROVIDERS: [&str; 3] = [
+    "capability catalog (plan 10)",
+    "technology choices (plan 11)",
+    "architecture drift (plan 12)",
+];
+
+/// An account of what was observed here. It succeeds with every source
+/// absent, and names each one that is missing, stale or unreadable (G6).
+/// Paths and identities are never in it (G5).
+pub fn report(evidence: &dyn Evidence, input: &ReportInput) -> Checked {
+    let mut actions = Vec::new();
+    let mut degraded = Vec::new();
+    let pairs = |list: &[(String, u64)]| {
+        list.iter()
+            .map(|(k, n)| format!("{k} {n}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let want = |kinds: &[ReportKind]| kinds.contains(&input.kind);
+    let (summary, findings, provenance, architecture) = (
+        ReportKind::Summary,
+        ReportKind::Findings,
+        ReportKind::Provenance,
+        ReportKind::Architecture,
+    );
+
+    match evidence.repo_id() {
+        Ok(Some(id)) => actions.push(action("repo", id)),
+        Ok(None) => degraded.push("repo id: no worktree, or nothing recorded here yet".into()),
+        Err(why) => degraded.push(format!("repo id: {why}")),
+    }
+    if want(&[summary, findings]) {
+        match evidence.totals() {
+            Ok(Some(t)) => {
+                if input.since_secs.is_some() {
+                    degraded.push(
+                        "telemetry: totals are kept since the store began, not by time".into(),
+                    );
+                }
+                if want(&[summary]) {
+                    actions.push(action(
+                        "telemetry",
+                        format!(
+                            "{} events, {} hook evaluations, {} dropped, {} rejected",
+                            t.events, t.hooks, t.dropped, t.rejected
+                        ),
+                    ));
+                }
+                actions.push(action("decisions", pairs(&t.decisions)));
+                if want(&[findings]) {
+                    actions.push(action("modes", pairs(&t.modes)));
+                }
+                if t.dropped > 0 {
+                    degraded.push(format!("telemetry: {} events were dropped", t.dropped));
+                }
+            }
+            Ok(None) => degraded.push("telemetry: nothing recorded yet".into()),
+            Err(why) => degraded.push(format!("telemetry: {why}")),
+        }
+    }
+    if want(&[summary, findings, provenance]) {
+        match evidence.lineage(input.since_secs) {
+            Ok(Some(l)) => {
+                if want(&[summary, provenance]) {
+                    actions.push(action("activities", l.activities.to_string()));
+                    actions.push(action("outcomes", pairs(&l.outcomes)));
+                }
+                if want(&[summary, findings]) {
+                    let shown = if want(&[summary]) { 5 } else { l.rules.len() };
+                    for (rule, n) in l.rules.iter().take(shown) {
+                        actions.push(action("rule", format!("{rule}: {n} activities")));
+                    }
+                }
+                if l.lost > 0 {
+                    degraded.push(format!(
+                        "lineage: {} records never reached the store",
+                        l.lost
+                    ));
+                }
+                if let Some(secs) = l.pruned_before_secs {
+                    let since_ok = input.since_secs.is_some_and(|s| s < secs);
+                    if !since_ok {
+                        degraded.push(format!(
+                            "lineage: records older than {} days may have been pruned",
+                            secs / 86_400
+                        ));
+                    }
+                }
+            }
+            Ok(None) => degraded.push("lineage: nothing recorded yet".into()),
+            Err(why) => degraded.push(format!("lineage: {why}")),
+        }
+    }
+    if want(&[summary, architecture]) {
+        for provider in PROVIDERS {
+            degraded.push(format!("{provider}: not installed"));
+        }
+    }
+    actions.push(action("note", REPORT_NOTE.into()));
+    Checked {
+        result: VerbResult {
+            actions,
+            degraded,
+            ..result("report", VerbOutcome::Pass)
+        },
+        response: None,
+    }
+}
+
+/// A `report` that could not be made.
+pub fn report_failed(why: String) -> Checked {
+    Checked {
+        result: VerbResult {
+            error: Some(why),
+            ..result("report", VerbOutcome::Error)
+        },
+        response: None,
+    }
+}
+
 /// The result of `explain`: a rule found, or why there is none to show.
 pub fn explained(found: Result<Explanation, String>, degraded: Vec<String>) -> VerbResult {
     let done = |outcome| VerbResult {
@@ -1152,5 +1323,86 @@ mod tests {
         project.code = Err("not found".into());
         let done = test(&project, &tin(&[], false));
         assert_eq!(done.result.outcome, VerbOutcome::Blocked);
+    }
+
+    struct Ev {
+        repo: Result<Option<String>, String>,
+        totals: Result<Option<Totals>, String>,
+        lineage: Result<Option<Lineage>, String>,
+    }
+
+    impl Evidence for Ev {
+        fn repo_id(&self) -> Result<Option<String>, String> {
+            self.repo.clone()
+        }
+        fn totals(&self) -> Result<Option<Totals>, String> {
+            self.totals.clone()
+        }
+        fn lineage(&self, _: Option<u64>) -> Result<Option<Lineage>, String> {
+            self.lineage.clone()
+        }
+    }
+
+    fn rin(kind: ReportKind) -> ReportInput {
+        ReportInput {
+            kind,
+            since_secs: None,
+        }
+    }
+
+    #[test]
+    fn report_with_nothing_recorded_succeeds_and_names_what_is_missing() {
+        let ev = Ev {
+            repo: Ok(None),
+            totals: Ok(None),
+            lineage: Err("unreadable".into()),
+        };
+        let done = report(&ev, &rin(ReportKind::Summary));
+        assert_eq!(done.result.outcome, VerbOutcome::Pass);
+        let said = done.result.degraded.join("\n");
+        for part in [
+            "repo id",
+            "telemetry",
+            "lineage: unreadable",
+            "plan 10",
+            "plan 12",
+        ] {
+            assert!(said.contains(part), "{part}: {said}");
+        }
+        let note = done.result.actions.last().unwrap();
+        assert!(note.detail.contains("not proof of compliance"));
+    }
+
+    #[test]
+    fn report_says_what_it_counted_and_what_may_be_missing() {
+        let ev = Ev {
+            repo: Ok(Some("abc".into())),
+            totals: Ok(Some(Totals {
+                events: 3,
+                dropped: 1,
+                decisions: vec![("allow".into(), 2)],
+                ..Totals::default()
+            })),
+            lineage: Ok(Some(Lineage {
+                activities: 2,
+                outcomes: vec![("allow".into(), 2)],
+                rules: vec![("sec/eval".into(), 2)],
+                lost: 4,
+                pruned_before_secs: Some(90 * 86_400),
+            })),
+        };
+        let done = report(&ev, &rin(ReportKind::Findings));
+        let acts: Vec<_> = done
+            .result
+            .actions
+            .iter()
+            .map(|a| a.action.as_str())
+            .collect();
+        assert_eq!(acts, ["repo", "decisions", "modes", "rule", "note"]);
+        let said = done.result.degraded.join("\n");
+        assert!(said.contains("1 events were dropped") && said.contains("4 records"));
+        assert!(said.contains("90 days"));
+        // Architecture evidence has no provider, but is not asked for here.
+        assert!(!said.contains("plan 10"));
     }
 }

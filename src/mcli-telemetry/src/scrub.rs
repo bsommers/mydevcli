@@ -381,7 +381,7 @@ pub fn scrub(raw: RawEvent, keys: &Keys) -> TelemetryEnvelope {
             agent_version: version.into(),
         },
         workspace: TelemetryWorkspace {
-            repo_id: keys.hash("repo", workspace_root.as_bytes()),
+            repo_id: keys.repo_id(&workspace_root),
             domain_tags: domain_tags
                 .into_iter()
                 .filter(|t| is_name(t))

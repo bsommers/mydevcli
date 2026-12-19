@@ -1,4 +1,4 @@
-# Checkpoint (2026-12-19, plan 24 tasks 1-7 built; task 7 uncommitted)
+# Checkpoint (2026-12-19, plan 24 tasks 1-8 built; task 8 uncommitted)
 
 ## State
 
@@ -8,14 +8,14 @@
   is its own commit.
 - `scan` is in the "As built" section of plan 24 and the README. Known gaps: it skips symlinks, submodules and oversized files but not binary ones, and it
   does not list the rules that ran (the plan's threat table asks for that).
-- Full gate `scripts/verify.sh`: 104/104 PASS on 2026-12-19, with `scan` committed.
+- Full gate `scripts/verify.sh`: 108/108 PASS on 2026-12-19, with `report` built (uncommitted).
 - Several sessions can edit this worktree: look at `git status` before `git add -A`.
 - `.claude/` stays untracked; never `git add` it.
 - No background jobs running.
 
 ## Next step
 
-Commit task 7 (`test`, 24-TC-09, needs the owner's yes), then task 8, `report` (24-TC-11, 13).
+Commit task 8 (`report`, 24-TC-11 and 13, needs the owner's yes). Plan 24 then has all eight tasks; the open gaps are in its "As built" section.
 
 Task 5 design was the agent's and the owner has not reviewed it: only Claude Code is detected
 as an assistant; `push` takes configured remotes and local branches only.
