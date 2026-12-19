@@ -147,3 +147,6 @@ path = "../../tests/system/verbs_cli.rs"
 name = "config_cli"
 path = "../../tests/system/config_cli.rs"
 
+[[test]]
+name = "scan_large_tree"
+path = "../../tests/torture/scan_large_tree.rs"

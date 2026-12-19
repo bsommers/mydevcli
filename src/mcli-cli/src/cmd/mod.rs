@@ -16,6 +16,7 @@ mod paths;
 mod pattern;
 mod probe;
 mod remediate;
+mod scan;
 mod stats;
 mod sync;
 mod telemetry;
@@ -173,6 +174,17 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Judge every tracked file, as `check` judges a change
+    Scan {
+        /// Only these files and directories
+        paths: Vec<String>,
+        /// Fail when anything could not be checked
+        #[arg(long)]
+        strict: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Apply the patches offered for what is staged to the worktree
     Remediate {
         /// Show the patches without applying them
@@ -250,6 +262,11 @@ impl Command {
                 strict,
                 json,
             } => Ok(check::run(env, &paths, range, strict, json)),
+            Command::Scan {
+                paths,
+                strict,
+                json,
+            } => Ok(scan::run(env, &paths, strict, json)),
             Command::Commit {
                 message,
                 file,

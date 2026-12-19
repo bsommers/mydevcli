@@ -7,6 +7,7 @@ use std::process::Command;
 use mcli_agent::lineage::{CommitFile, MAX_COMMIT_FILES};
 use mcli_contracts::{FileStatus, StagedFile};
 pub use mcli_domain::verbs::Changes;
+use mcli_domain::verbs::{Tracked, TrackedFile};
 
 use super::AdapterError;
 
@@ -384,4 +385,97 @@ pub fn changed(root: &Path, commit: &str) -> Result<Vec<Option<CommitFile>>, Ada
             })
         })
         .collect())
+}
+
+/// Every file the index tracks, with its size, read without checking anything out.
+pub fn tracked(root: &Path) -> Result<Tracked, AdapterError> {
+    let raw = git(root, &["ls-files", "-s", "-z"])?;
+    let mut tracked = Tracked::default();
+    let mut shas: Vec<(String, String)> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for entry in raw.split(|b| *b == 0).filter(|e| !e.is_empty()) {
+        let Some(tab) = entry.iter().position(|b| *b == b'\t') else {
+            continue;
+        };
+        let meta = String::from_utf8_lossy(&entry[..tab]).into_owned();
+        let fields: Vec<&str> = meta.split(' ').collect();
+        let [mode, sha, _stage] = fields[..] else {
+            continue;
+        };
+        let path = match std::str::from_utf8(&entry[tab + 1..]) {
+            Ok(path) if !path.is_empty() && path.chars().count() <= MAX_PATH => path,
+            _ => {
+                tracked
+                    .unsendable
+                    .push(String::from_utf8_lossy(&entry[tab + 1..]).into_owned());
+                continue;
+            }
+        };
+        // A conflicted path has several entries.
+        if !seen.insert(path.to_string()) {
+            continue;
+        }
+        if mode == SUBMODULE {
+            tracked.submodules.insert(path.to_string());
+            tracked.files.push(TrackedFile {
+                path: path.into(),
+                blob_sha: sha.into(),
+                size: 0,
+            });
+            continue;
+        }
+        if mode == SYMLINK {
+            tracked.symlinks.insert(path.to_string());
+        }
+        shas.push((path.to_string(), sha.to_string()));
+    }
+    let sizes = sizes(root, shas.iter().map(|(_, sha)| sha.as_str()))?;
+    for ((path, sha), size) in shas.into_iter().zip(sizes) {
+        tracked.files.push(TrackedFile {
+            path,
+            blob_sha: sha,
+            size,
+        });
+    }
+    Ok(tracked)
+}
+
+/// The size of each object, in order, from one `git cat-file --batch-check`.
+fn sizes<'a>(root: &Path, shas: impl Iterator<Item = &'a str>) -> Result<Vec<u64>, AdapterError> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    let failed = || AdapterError("cannot read file sizes from git".into());
+    let mut child = Command::new("git")
+        .args(["cat-file", "--batch-check=%(objectsize)"])
+        .current_dir(root)
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| failed())?;
+    let mut stdin = child.stdin.take().ok_or_else(failed)?;
+    let input: Vec<String> = shas.map(str::to_owned).collect();
+    // Written on its own thread, so neither pipe can fill while the other waits.
+    let writer = std::thread::spawn(move || {
+        for sha in &input {
+            if writeln!(stdin, "{sha}").is_err() {
+                break;
+            }
+        }
+    });
+    let mut sizes = Vec::new();
+    let stdout = child.stdout.take().ok_or_else(failed)?;
+    for line in BufReader::new(stdout).lines() {
+        // A missing object (a partial clone) has no size: leave it unread.
+        sizes.push(
+            line.map_err(|_| failed())?
+                .trim()
+                .parse()
+                .unwrap_or(u64::MAX),
+        );
+    }
+    let _ = writer.join();
+    let _ = child.wait();
+    Ok(sizes)
 }

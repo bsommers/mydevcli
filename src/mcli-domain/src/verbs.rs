@@ -175,6 +175,184 @@ pub fn check(vcs: &dyn Vcs, judge: &dyn Judge, input: &CheckInput) -> Checked {
     }
 }
 
+/// The largest file `scan` will ask about: the engine's own limit, over which it
+/// refuses the whole request. Keep the two equal.
+pub const SCAN_MAX_FILE: u64 = 2 * 1024 * 1024;
+/// What one request to the agent carries, so memory stays bounded however large the tree.
+const SCAN_BATCH_FILES: usize = 200;
+const SCAN_BATCH_BYTES: u64 = 16 * 1024 * 1024;
+/// Skips named one by one; the rest are counted.
+const SCAN_LISTED_SKIPS: usize = 50;
+
+/// One tracked file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackedFile {
+    pub path: String,
+    pub blob_sha: String,
+    pub size: u64,
+}
+
+/// Every file git tracks, as the index holds it.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Tracked {
+    pub files: Vec<TrackedFile>,
+    pub symlinks: BTreeSet<String>,
+    /// Submodules: another repository's content.
+    pub submodules: BTreeSet<String>,
+    /// Paths the contract cannot carry.
+    pub unsendable: Vec<String>,
+}
+
+pub trait Listing {
+    fn tracked(&self) -> Result<Tracked, VcsError>;
+}
+
+pub struct ScanInput {
+    pub paths: Vec<String>,
+    pub strict: bool,
+    pub on_unread: FailAction,
+}
+
+pub fn scan_failed(why: String) -> Checked {
+    Checked {
+        result: VerbResult {
+            error: Some(why),
+            ..result("scan", VerbOutcome::Error)
+        },
+        response: None,
+    }
+}
+
+/// Judges every tracked file under `paths`, a bounded batch at a time. What is
+/// not judged is named in `degraded`: a clean scan is not a claim of security.
+pub fn scan(list: &dyn Listing, judge: &dyn Judge, input: &ScanInput) -> Checked {
+    let tracked = match list.tracked() {
+        Ok(tracked) => tracked,
+        Err(VcsError::Scope(why)) => return scan_failed(why),
+        Err(VcsError::Unread(why)) => {
+            return finish(unchecked(input.on_unread, &why), Vec::new(), input.strict)
+        }
+    };
+    let under = |file: &str| {
+        input.paths.is_empty()
+            || input.paths.iter().any(|p| {
+                p.is_empty()
+                    || file
+                        .strip_prefix(p.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+    };
+    let mut skipped: Vec<String> = Vec::new();
+    let mut wanted = Vec::new();
+    let mut seen = 0usize;
+    for file in tracked.files {
+        if !under(&file.path) {
+            continue;
+        }
+        seen += 1;
+        if tracked.symlinks.contains(&file.path) {
+            skipped.push(format!("skipped {}: symbolic link", file.path));
+        } else if tracked.submodules.contains(&file.path) {
+            skipped.push(format!("skipped {}: submodule", file.path));
+        } else if file.size > SCAN_MAX_FILE {
+            skipped.push(format!(
+                "skipped {}: {} bytes, over the {SCAN_MAX_FILE} byte limit",
+                file.path, file.size
+            ));
+        } else {
+            wanted.push(file);
+        }
+    }
+    for path in tracked.unsendable.iter().filter(|p| under(p)) {
+        seen += 1;
+        skipped.push(format!("skipped {path:?}: path cannot be sent"));
+    }
+    if seen == 0 {
+        return scan_failed("no tracked file under the given paths".into());
+    }
+
+    let mut merged: Option<HookEvalResponse> = None;
+    let mut judged = 0usize;
+    let mut batch = Changes::default();
+    let mut bytes = 0u64;
+    let flush = |batch: &mut Changes, merged: &mut Option<HookEvalResponse>| {
+        if batch.staged.is_empty() {
+            return;
+        }
+        let response = judge.judge(Trigger::PreCommit, std::mem::take(batch));
+        match merged {
+            None => *merged = Some(response),
+            Some(into) => {
+                into.decision = into.decision.max(response.decision);
+                into.findings.extend(response.findings);
+                for note in response.degraded {
+                    if !into.degraded.contains(&note) {
+                        into.degraded.push(note);
+                    }
+                }
+                // One patch fits one file; a scan over many offers none.
+                into.patch = None;
+                into.escalation = into.escalation.take().or(response.escalation);
+            }
+        }
+    };
+    for file in wanted {
+        if batch.staged.len() >= SCAN_BATCH_FILES || bytes + file.size > SCAN_BATCH_BYTES {
+            flush(&mut batch, &mut merged);
+            bytes = 0;
+        }
+        bytes += file.size;
+        judged += 1;
+        batch.staged.push(StagedFile {
+            path: file.path,
+            status: mcli_contracts::FileStatus::Added,
+            blob_sha: file.blob_sha,
+        });
+    }
+    flush(&mut batch, &mut merged);
+
+    let mut response = merged.unwrap_or_else(|| {
+        // Everything was skipped: no rule ran.
+        let mut none = unchecked(FailAction::Warn, "every file was skipped");
+        none.findings.clear();
+        none.degraded.clear();
+        none
+    });
+    if skipped.len() > SCAN_LISTED_SKIPS {
+        let more = skipped.len() - SCAN_LISTED_SKIPS;
+        skipped.truncate(SCAN_LISTED_SKIPS);
+        skipped.push(format!("and {more} more skipped"));
+    }
+    let mut degraded = response.degraded.clone();
+    degraded.extend(skipped);
+    response.degraded = degraded;
+    let mut done = finish(response, Vec::new(), input.strict);
+    done.result
+        .actions
+        .push(action("scanned", format!("{judged} of {seen} files")));
+    done
+}
+
+fn finish(response: HookEvalResponse, actions: Vec<VerbAction>, strict: bool) -> Checked {
+    let blocked = response.decision != Decision::Allow || (strict && !response.degraded.is_empty());
+    Checked {
+        result: VerbResult {
+            findings: response.findings.clone(),
+            degraded: response.degraded.clone(),
+            actions,
+            ..result(
+                "scan",
+                if blocked {
+                    VerbOutcome::Blocked
+                } else {
+                    VerbOutcome::Pass
+                },
+            )
+        },
+        response: Some(response),
+    }
+}
+
 /// The worktree, where `remediate` writes.
 pub trait Worktree {
     /// Applies `patch` to `path` if the file still holds what the patch was made

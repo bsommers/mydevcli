@@ -63,7 +63,7 @@ impl Judge for Agent<'_> {
 
 /// `paths` as given in `cwd`, made relative to `root`. Lexical: a deleted file
 /// still has a name.
-fn under_root(root: &Path, cwd: &Path, paths: &[String]) -> Result<Vec<String>, String> {
+pub(super) fn under_root(root: &Path, cwd: &Path, paths: &[String]) -> Result<Vec<String>, String> {
     paths
         .iter()
         .map(|given| {
@@ -98,7 +98,7 @@ pub(super) fn run(
         None => Scope::Staged,
     };
     let (checked, note) = evaluate(env, paths, scope, strict);
-    render(checked, note.as_deref(), strict, json)
+    render("check", checked, note.as_deref(), strict, json)
 }
 
 /// Where a verb that works on a repository runs.
@@ -180,7 +180,13 @@ pub(super) fn offer_patch(
 /// How `keep_patch` introduces the command that applies what it saved.
 const APPLY: &str = "to apply it: ";
 
-fn render(checked: Checked, note: Option<&str>, strict: bool, json: bool) -> Outcome {
+pub(super) fn render(
+    verb: &str,
+    checked: Checked,
+    note: Option<&str>,
+    strict: bool,
+    json: bool,
+) -> Outcome {
     let Checked { result, response } = checked;
     let code = match result.outcome {
         VerbOutcome::Pass => exit::OK,
@@ -200,10 +206,11 @@ fn render(checked: Checked, note: Option<&str>, strict: bool, json: bool) -> Out
         if strict && !result.degraded.is_empty() {
             stdout.push_str("--strict: not everything was checked\n");
         }
-        stdout.push_str(match result.outcome {
-            VerbOutcome::Pass => "check: pass\n",
-            _ => "check: blocked\n",
-        });
+        let verdict = match result.outcome {
+            VerbOutcome::Pass => "pass",
+            _ => "blocked",
+        };
+        stdout.push_str(&format!("{verb}: {verdict}\n"));
     }
     Outcome {
         code,
