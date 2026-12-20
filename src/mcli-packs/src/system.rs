@@ -25,6 +25,10 @@ const MAX_KEYS: usize = 16;
 /// Who a user id is in the initial user namespace, and nowhere else.
 const UID_MAP: &str = "/proc/self/uid_map";
 
+/// User namespaces, where a user can mount a file of their own over root's,
+/// are a Linux feature. Elsewhere there is nothing to check, and no map to read.
+const USER_NAMESPACES: bool = cfg!(target_os = "linux");
+
 /// The system file is there and cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SystemError {
@@ -90,13 +94,14 @@ impl fmt::Debug for SystemOrg {
 impl SystemOrg {
     /// Reads [`SYSTEM_FILE`]. `None` when there is none: no organisation layer.
     /// A file that is there is refused inside a user namespace, where anyone
-    /// can mount a file of their own over it that looks like root's.
+    /// can mount a file of their own over it that looks like root's. Only Linux
+    /// has them, so the check is made only there.
     pub fn load() -> Result<Option<Self>, SystemError> {
         let file = Path::new(SYSTEM_FILE);
         let below = file.strip_prefix("/").expect("an absolute path");
         let found = Self::read(Path::new("/"), below, 0);
         let map = std::fs::read_to_string(UID_MAP).ok();
-        if matches!(found, Ok(None)) || initial_user_namespace(map.as_deref()) {
+        if matches!(found, Ok(None)) || !USER_NAMESPACES || initial_user_namespace(map.as_deref()) {
             return found;
         }
         Err(SystemError {

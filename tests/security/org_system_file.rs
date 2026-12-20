@@ -82,14 +82,12 @@ fn symlinks_and_special_files_are_not_followed() {
 
     let (w, _) = installed();
     std::fs::remove_file(w.path(FILE)).unwrap();
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
-        w.path(FILE),
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::from_raw_mode(0o644),
-        0,
-    )
-    .unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(w.path(FILE))
+        .status()
+        .unwrap();
+    assert!(made.success(), "mkfifo");
+    chmod(&w.path(FILE), 0o644);
     refused(&w, "a FIFO");
 
     let (w, _) = installed();
