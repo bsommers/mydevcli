@@ -6,11 +6,11 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use mcli_contracts::{HealthReport, HealthStatus, TelemetryEnvelope};
 use mcli_core::{ErrorCode, McliError, McliHome};
@@ -23,10 +23,17 @@ use serde_json::{json, Value};
 pub const NOTE: &str = "records the actions mcli observed; it is not proof of compliance, \
                         and the local store can be edited by its user";
 
+/// Names the shape of a lineage export.
+pub const EXPORT_SCHEMA: &str = "mcli.lineage.export/v1";
+
 /// Records that may wait for the store.
 const QUEUE: usize = 1024;
 /// How often losses are written down when nothing else happens.
 const TICK: Duration = Duration::from_millis(500);
+/// How long records are kept unless `lineage.retention_days` says otherwise.
+pub const DEFAULT_RETENTION_DAYS: u32 = 90;
+/// How often old records are looked for.
+const PRUNE_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// How long stopping waits for the queue.
 const DRAIN_WAIT: Duration = Duration::from_secs(1);
 /// Files of one commit that are recorded; the rest are counted as lost.
@@ -87,11 +94,13 @@ impl Counts {
 pub struct Feed {
     queue: SyncSender<Message>,
     counts: Arc<Counts>,
+    retention: Arc<AtomicU32>,
 }
 
 struct Writer {
     home: McliHome,
     counts: Arc<Counts>,
+    retention: Arc<AtomicU32>,
     store: Option<ProvStore>,
 }
 
@@ -152,8 +161,37 @@ impl Writer {
         }
     }
 
+    /// Drop records older than the retention. What goes is counted in the store,
+    /// so an answer can say it may be missing something.
+    fn prune(&mut self) {
+        let days = self.retention.load(Ordering::Relaxed);
+        if days == 0 {
+            return;
+        }
+        let keep = Duration::from_secs(u64::from(days) * 86_400);
+        let Some(cutoff) = SystemTime::now().checked_sub(keep) else {
+            return;
+        };
+        let Some(store) = self.store() else { return };
+        match store.prune(cutoff) {
+            Ok(done) if done.nodes > 0 => {
+                tracing::info!(nodes = done.nodes, edges = done.edges, "old lineage pruned");
+            }
+            Ok(_) => {}
+            Err(e) => {
+                tracing::warn!(error = %e, "lineage could not be pruned");
+                self.store = None;
+            }
+        }
+    }
+
     fn run(mut self, queue: Receiver<Message>) {
+        let mut pruned: Option<Instant> = None;
         loop {
+            if pruned.is_none_or(|at| at.elapsed() >= PRUNE_EVERY) {
+                self.prune();
+                pruned = Some(Instant::now());
+            }
             match queue.recv_timeout(TICK) {
                 Ok(Message::Record(envelope, local)) => {
                     self.insert(&envelope.provenance.graph, local);
@@ -177,9 +215,11 @@ impl Feed {
     pub fn start(home: &McliHome) -> Arc<Self> {
         let (queue, messages) = mpsc::sync_channel(QUEUE);
         let counts = Arc::new(Counts::default());
+        let retention = Arc::new(AtomicU32::new(DEFAULT_RETENTION_DAYS));
         let writer = Writer {
             home: home.clone(),
             counts: counts.clone(),
+            retention: retention.clone(),
             store: None,
         };
         let spawned = thread::Builder::new()
@@ -188,7 +228,16 @@ impl Feed {
         if let Err(e) = spawned {
             tracing::warn!(error = %e, "no lineage writer");
         }
-        Arc::new(Self { queue, counts })
+        Arc::new(Self {
+            queue,
+            counts,
+            retention,
+        })
+    }
+
+    /// Days to keep records; 0 keeps them for ever.
+    pub fn set_retention(&self, days: u32) {
+        self.retention.store(days, Ordering::Relaxed);
     }
 
     fn send(&self, message: Message) {
@@ -421,13 +470,13 @@ pub struct Report {
 }
 
 impl Report {
-    /// The shareable answer: ids and keyed hashes only, in the shape of the
-    /// IF-05 envelope's `provenance`.
+    /// The shareable answer: ids and keyed hashes only. Its own schema, not the
+    /// IF-05 envelope: `graph` is PROV-O JSON-LD.
     pub fn export(&self) -> Value {
         json!({
-            "api_version": "v1",
+            "schema": EXPORT_SCHEMA,
             "found": self.graph.found,
-            "provenance": self.graph.to_jsonld(),
+            "graph": self.graph.to_jsonld(),
             "gaps": self.graph.gaps,
             "note": NOTE,
         })

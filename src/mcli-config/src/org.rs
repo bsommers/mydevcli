@@ -361,6 +361,7 @@ pub fn parse_org(bytes: &[u8]) -> Result<OrgDocument, String> {
         tags: top.tags,
         rules: top.rules,
         require_packs: required(top.require_packs)?,
+        ..ConfigDoc::default()
     };
     Ok(OrgDocument {
         sequence,

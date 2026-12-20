@@ -165,7 +165,11 @@ fn git_hook(env: &dyn Env, home: &McliHome, trigger: Trigger, args: &[String]) -
     };
     let response = match changes {
         Ok(changes) => {
-            let bypass = env.var(BYPASS).is_some_and(|reason| !reason.is_empty());
+            let reason = env.var(BYPASS).filter(|reason| !reason.is_empty());
+            let bypass = reason.is_some();
+            if let Some(reason) = reason {
+                keep_reason(home, trigger, &root, &reason.to_string_lossy());
+            }
             check(home, trigger, &root, action, changes, bypass)
         }
         Err(AdapterError(why)) => unchecked(action, &why),
@@ -183,6 +187,46 @@ fn git_hook(env: &dyn Env, home: &McliHome, trigger: Trigger, args: &[String]) -
         code: u8::from(response.decision != Decision::Allow),
         stderr,
         ..Default::default()
+    }
+}
+
+/// Longest reason kept, in characters.
+const MAX_REASON: usize = 500;
+/// The log stops growing here; a bypass still works.
+const MAX_REASON_LOG: u64 = 1 << 20;
+
+/// Write down why a check was skipped, in a file of the owner's alone. The
+/// reason is never sent anywhere. Failing to keep it does not stop the hook.
+fn keep_reason(home: &McliHome, trigger: Trigger, root: &Path, reason: &str) {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = home.root().join("bypass-reasons.jsonl");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() >= MAX_REASON_LOG) {
+        eprintln!("mcli: the bypass reason log is full; this reason was not kept");
+        return;
+    }
+    let reason: String = reason
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(MAX_REASON)
+        .collect();
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let line = serde_json::json!({
+        "at": at,
+        "trigger": format!("{trigger:?}"),
+        "workspace": root.to_string_lossy(),
+        "reason": reason,
+    });
+    let written = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(&path)
+        .and_then(|mut f| writeln!(f, "{line}"));
+    if let Err(e) = written {
+        eprintln!("mcli: the bypass reason could not be kept ({e})");
     }
 }
 

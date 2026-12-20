@@ -62,6 +62,8 @@ fn reload(
         .name("mcli-reload".into())
         .spawn(move || loop {
             std::thread::sleep(RELOAD_EVERY);
+            settings.poll();
+            feed.set_retention(settings.retention_days());
             let now = SystemTime::now();
             for graph in org.refresh(&settings, now, &mut clean) {
                 feed.graph(graph);
@@ -113,6 +115,8 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
             feed.graph(graph);
         }
         noted_org(&settings, Some(recorder.as_ref()));
+        settings.poll();
+        feed.set_retention(settings.retention_days());
         reload(
             Arc::clone(&settings),
             Arc::clone(&feed),

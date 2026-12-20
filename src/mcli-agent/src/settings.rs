@@ -107,6 +107,17 @@ impl Settings {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Days lineage records are kept: 90 unless the local file says otherwise,
+    /// and 0 for ever.
+    pub fn retention_days(&self) -> u32 {
+        let state = self.lock();
+        let set = state
+            .good
+            .as_ref()
+            .and_then(|g| g.doc.lineage_retention_days);
+        set.unwrap_or(crate::lineage::DEFAULT_RETENTION_DAYS)
+    }
+
     pub fn host(&self) -> &Arc<EvaluatorHost> {
         &self.host
     }
