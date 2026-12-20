@@ -6,7 +6,7 @@
 - Full gate `scripts/verify.sh` on the committed code: **89/89 PASS**.
 - `.claude/` stays untracked; never `git add` it.
 - ADR 0008 built, committed and pushed to `feat/mcp`; full gate 99/99. No pull request.
-- Bypass log, lineage retention and export schema built; full gate 99/99 (run locally).
+- Bypass log, lineage retention and export schema built; full gate 101/101 with the new tests (run locally).
 
 ## Next step
 
@@ -44,8 +44,9 @@ request. That is used up. Nothing approves a further commit, push or PR.
 2. Signed org config: answered; see the end of `docs/adr/0008-signed-org-config.md`.
 3. Decided 2026-12-19 and built: tighten-only config kept; bypass reason kept locally in
    `bypass-reasons.jsonl`; lineage retention 90 days (`lineage.retention_days`, local file only);
-   lineage export has its own schema `mcli.lineage.export/v1`. No test yet for the bypass log
-   or the prune loop.
+   lineage export has its own schema `mcli.lineage.export/v1`. Tests: `tests/system/bypass_log.rs`,
+   `tests/integration/lineage_prune.rs`. No test that retention 0 keeps records (would need
+   `Feed::start` to take the retention).
 4. GSD onboarding: answered "recommend no, `plans/` is the contract"; no reply.
 
 ## Lessons from plan 08
