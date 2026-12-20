@@ -44,8 +44,6 @@ Nothing approves a merge, a release or any further push.
 
 - The build box sometimes refuses SSH after quick reconnects; retry later or build locally with
   `umask 022` and a target dir off `/tmp`.
-- Leftover build outputs `cargo-target/mydevcli-fix{a,b}` (about 27 GB) can be deleted (offered,
-  no reply).
 
 ## Open after the fixes
 
