@@ -128,5 +128,41 @@ name = "inject_workspace"
 path = "../../tests/security/inject_workspace.rs"
 
 [[test]]
+name = "remediate_interrupted"
+path = "../../tests/torture/remediate_interrupted.rs"
+
+[[test]]
+name = "change_verbs"
+path = "../../tests/security/change_verbs.rs"
+
+[[test]]
+name = "test_verb"
+path = "../../tests/security/test_verb.rs"
+
+[[test]]
+name = "test_cli"
+path = "../../tests/system/test_cli.rs"
+
+[[test]]
+name = "report_canaries"
+path = "../../tests/security/report_canaries.rs"
+
+[[test]]
+name = "report_cli"
+path = "../../tests/smoke/report_cli.rs"
+
+[[test]]
+name = "change_cli"
+path = "../../tests/system/change_cli.rs"
+
+[[test]]
+name = "verbs_cli"
+path = "../../tests/system/verbs_cli.rs"
+
+[[test]]
 name = "config_cli"
 path = "../../tests/system/config_cli.rs"
+
+[[test]]
+name = "scan_large_tree"
+path = "../../tests/torture/scan_large_tree.rs"

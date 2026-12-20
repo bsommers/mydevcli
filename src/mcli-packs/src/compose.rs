@@ -217,6 +217,8 @@ fn policy(c: &Candidate) -> RulePolicy {
                 .remediation
                 .as_ref()
                 .map(|p| String::from_utf8_lossy(&files[p]).into_owned()),
+            reference: rule.reference.clone(),
+            pack: format!("{}@{}", c.pack.manifest().name, c.pack.manifest().version),
         })),
     }
 }

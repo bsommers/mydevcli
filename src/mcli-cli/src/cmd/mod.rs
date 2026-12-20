@@ -1,8 +1,11 @@
 //! The command tree. Each plan adds its commands here.
 
 pub(crate) mod agent;
+mod change;
+mod check;
 mod config;
 mod doctor;
+mod explain;
 mod lineage;
 mod mcp;
 mod ontology;
@@ -12,9 +15,13 @@ mod patch;
 mod paths;
 mod pattern;
 mod probe;
+mod remediate;
+mod report;
+mod scan;
 mod stats;
 mod sync;
 mod telemetry;
+mod testrun;
 
 use std::path::PathBuf;
 
@@ -155,6 +162,100 @@ pub enum Command {
         #[command(subcommand)]
         action: patch::Action,
     },
+    /// Judge the change about to land, as the git hooks would
+    Check {
+        /// Only these files and directories
+        paths: Vec<String>,
+        /// What `a..b` would push, instead of what is staged
+        #[arg(long, value_name = "A..B", value_parser = check::range)]
+        range: Option<(String, String)>,
+        /// Fail when anything could not be checked
+        #[arg(long)]
+        strict: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Judge every tracked file, as `check` judges a change
+    Scan {
+        /// Only these files and directories
+        paths: Vec<String>,
+        /// Fail when anything could not be checked
+        #[arg(long)]
+        strict: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Apply the patches offered for what is staged to the worktree
+    Remediate {
+        /// Show the patches without applying them
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Account for what mcli observed here: local only, and not proof of compliance
+    Report {
+        /// What to report
+        #[arg(long, value_enum, default_value = "summary")]
+        kind: report::Kind,
+        /// Only records from the last 30m, 24h or 7d
+        #[arg(long, value_name = "AGE", value_parser = report::age)]
+        since: Option<u64>,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run the repository's tests, as the toolchain it uses would
+    Test {
+        /// Show the command without running it
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+        /// Passed to the one runner, after `--`
+        #[arg(last = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Check what is staged, then `git commit` it
+    Commit {
+        /// The commit message
+        #[arg(short, long, allow_hyphen_values = true, conflicts_with = "file")]
+        message: Option<String>,
+        /// Read the commit message from a file; `-` is standard input
+        #[arg(short = 'F', long, allow_hyphen_values = true)]
+        file: Option<String>,
+        /// Show what would be committed
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check the commits a remote lacks, then `git push` the branch
+    Push {
+        /// A configured remote; default: where git would push the branch
+        remote: Option<String>,
+        /// A local branch; default: the current one
+        branch: Option<String>,
+        /// Show what would be pushed
+        #[arg(long)]
+        dry_run: bool,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Say what a rule does, why it is in force and where it comes from
+    Explain {
+        /// The id a finding shows
+        rule_id: String,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Show where mcli keeps its state
     Paths {
         /// Print JSON
@@ -181,6 +282,37 @@ impl Command {
         match self {
             Command::Agent { action } => done(agent::run(env, action)?),
             Command::Paths { json } => done(paths::run(env, json)?),
+            Command::Check {
+                paths,
+                range,
+                strict,
+                json,
+            } => Ok(check::run(env, &paths, range, strict, json)),
+            Command::Scan {
+                paths,
+                strict,
+                json,
+            } => Ok(scan::run(env, &paths, strict, json)),
+            Command::Commit {
+                message,
+                file,
+                dry_run,
+                json,
+            } => Ok(change::commit(env, message, file, dry_run, json)),
+            Command::Push {
+                remote,
+                branch,
+                dry_run,
+                json,
+            } => Ok(change::push(env, remote, branch, dry_run, json)),
+            Command::Report { kind, since, json } => Ok(report::run(env, kind, since, json)),
+            Command::Test {
+                dry_run,
+                json,
+                args,
+            } => Ok(testrun::run(env, args, dry_run, json)),
+            Command::Remediate { dry_run, json } => Ok(remediate::run(env, dry_run, json)),
+            Command::Explain { rule_id, json } => Ok(explain::run(env, &rule_id, json)),
             Command::Hook { event, args, home } => {
                 Ok(hook::run(env, home.as_deref(), &event, &args))
             }

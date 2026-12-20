@@ -154,12 +154,19 @@ fn inside(root: &Path, name: &str) -> Result<PathBuf, ApplyError> {
 /// Applies `patch` below `workspace_root` and returns the file written. The
 /// file is replaced atomically and keeps its permissions.
 pub fn apply(workspace_root: &Path, patch: &Patch) -> Result<PathBuf, ApplyError> {
-    let target = patch
-        .unified_diff
-        .lines()
-        .nth(1)
-        .and_then(|l| l.strip_prefix("+++ b/"))
-        .ok_or(ApplyError::Malformed("no file header"))?;
+    let (path, new) = prepare(workspace_root, patch)?;
+    replace(&path, new.as_bytes())?;
+    Ok(path)
+}
+
+/// Whether [`apply`] would succeed on the file as it is now. Writes nothing.
+pub fn check(workspace_root: &Path, patch: &Patch) -> Result<(), ApplyError> {
+    prepare(workspace_root, patch).map(drop)
+}
+
+/// The file the patch names and what it would hold.
+fn prepare(workspace_root: &Path, patch: &Patch) -> Result<(PathBuf, String), ApplyError> {
+    let target = target(patch).ok_or(ApplyError::Malformed("no file header"))?;
     let path = inside(workspace_root, target)?;
     let old = fs::read(&path)?;
     if hex(&old) != patch.base_sha256 {
@@ -167,8 +174,12 @@ pub fn apply(workspace_root: &Path, patch: &Patch) -> Result<PathBuf, ApplyError
     }
     let old = String::from_utf8(old).map_err(|_| ApplyError::Malformed("not UTF-8"))?;
     let (_, new) = transform(&old, &patch.unified_diff)?;
-    replace(&path, new.as_bytes())?;
-    Ok(path)
+    Ok((path, new))
+}
+
+/// The path the patch writes, as its header names it.
+pub fn target(patch: &Patch) -> Option<&str> {
+    patch.unified_diff.lines().nth(1)?.strip_prefix("+++ b/")
 }
 
 fn replace(path: &Path, content: &[u8]) -> Result<(), ApplyError> {

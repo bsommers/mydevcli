@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Result of one mcli lifecycle verb (plan 24)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "verb",
+    "outcome",
+    "dry_run",
+    "findings",
+    "actions",
+    "degraded"
+  ],
+  "properties": {
+    "schema": {
+      "const": "mcli.verb.v1"
+    },
+    "verb": {
+      "enum": [
+        "bootstrap",
+        "check",
+        "scan",
+        "remediate",
+        "test",
+        "commit",
+        "push",
+        "report",
+        "explain"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "pass",
+        "blocked",
+        "error"
+      ]
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule_id",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$",
+            "maxLength": 200
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "concepts": {
+            "type": "array",
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9.]*:[a-z0-9][a-z0-9_.-]*$",
+              "maxLength": 96
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "detail"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "error": {
+      "type": "string"
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "severity",
+        "mode",
+        "on_unavailable",
+        "bypassable",
+        "downgradable",
+        "triggers",
+        "set_by",
+        "concepts"
+      ],
+      "properties": {
+        "rule_id": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "off",
+            "shadow",
+            "warn",
+            "enforce"
+          ]
+        },
+        "on_unavailable": {
+          "type": "string"
+        },
+        "bypassable": {
+          "type": "boolean"
+        },
+        "downgradable": {
+          "type": "boolean"
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "set_by": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "pack": {
+          "type": "string"
+        },
+        "reference": {
+          "type": "string"
+        },
+        "concepts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "remediation": {
+          "type": "string"
+        },
+        "remediation_pattern": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
