@@ -47,7 +47,7 @@ fn records_older_than_the_retention_are_pruned_and_reported() {
         assert!(store.last_prune().unwrap().is_none());
     }
 
-    let feed = Feed::start(&home);
+    let feed = Feed::start(&home, DEFAULT_RETENTION_DAYS);
     let store = ProvStore::open(&store_path(&home)).unwrap();
     let until = Instant::now() + Duration::from_secs(10);
     let report = loop {
@@ -60,4 +60,38 @@ fn records_older_than_the_retention_are_pruned_and_reported() {
     assert_eq!(report.nodes, 1);
     assert!(report.older_than < now - DAY * (DEFAULT_RETENTION_DAYS - 1));
     drop(feed);
+}
+
+#[test]
+fn a_retention_of_zero_keeps_everything() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = McliHome::resolve(&At(dir.path().join("m"))).unwrap();
+    home.ensure().unwrap();
+    let ancient = file("ancient");
+    {
+        let mut store = ProvStore::open(&store_path(&home)).unwrap();
+        let past = SystemTime::now() - DAY * 1000;
+        store
+            .insert(&support::action("a", &file("a0"), &ancient), &stored(past))
+            .unwrap();
+    }
+    let feed = Feed::start(&home, 0);
+    // A record that is stored shows the writer has run, and has had its
+    // first look for old ones.
+    feed.graph(support::action("n", &file("n0"), &file("new")));
+    feed.drain();
+    let until = Instant::now() + Duration::from_secs(10);
+    while !stored_node(&home, &file("new")) {
+        assert!(Instant::now() < until, "the writer never stored a record");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let store = ProvStore::open(&store_path(&home)).unwrap();
+    assert!(store.last_prune().unwrap().is_none());
+    assert!(stored_node(&home, &ancient));
+}
+
+/// Whether the store holds an entity, by what a trace of it finds.
+fn stored_node(home: &McliHome, iri: &str) -> bool {
+    let store = ProvStore::open(&store_path(home)).unwrap();
+    mcli_lineage::trace(&store, &mcli_lineage::Ref::Entity(iri.into())).is_ok_and(|g| g.found)
 }

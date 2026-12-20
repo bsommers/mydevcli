@@ -45,8 +45,7 @@ request. That is used up. Nothing approves a further commit, push or PR.
 3. Decided 2026-12-19 and built: tighten-only config kept; bypass reason kept locally in
    `bypass-reasons.jsonl`; lineage retention 90 days (`lineage.retention_days`, local file only);
    lineage export has its own schema `mcli.lineage.export/v1`. Tests: `tests/system/bypass_log.rs`,
-   `tests/integration/lineage_prune.rs`. No test that retention 0 keeps records (would need
-   `Feed::start` to take the retention).
+   `tests/integration/lineage_prune.rs`. `Feed::start(home, retention_days)` takes the retention, so a test covers retention 0.
 4. GSD onboarding: answered "recommend no, `plans/` is the contract"; no reply.
 
 ## Lessons from plan 08

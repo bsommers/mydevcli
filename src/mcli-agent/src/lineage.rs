@@ -211,11 +211,12 @@ impl Writer {
 }
 
 impl Feed {
-    /// Never fails: trouble shows in [`Tap::health`].
-    pub fn start(home: &McliHome) -> Arc<Self> {
+    /// Never fails: trouble shows in [`Tap::health`]. `retention_days` holds
+    /// from the first prune, which is at once; see [`Self::set_retention`].
+    pub fn start(home: &McliHome, retention_days: u32) -> Arc<Self> {
         let (queue, messages) = mpsc::sync_channel(QUEUE);
         let counts = Arc::new(Counts::default());
-        let retention = Arc::new(AtomicU32::new(DEFAULT_RETENTION_DAYS));
+        let retention = Arc::new(AtomicU32::new(retention_days));
         let writer = Writer {
             home: home.clone(),
             counts: counts.clone(),

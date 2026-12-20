@@ -6,13 +6,13 @@ mod served;
 
 use std::sync::Arc;
 
-use mcli_agent::lineage::{query, store_path, Feed};
+use mcli_agent::lineage::{query, store_path, Feed, DEFAULT_RETENTION_DAYS};
 use mcli_lineage::Ref;
 use mcli_telemetry::{EventSink, Options, Recorder, Tap};
 use serde_json::json;
 
 fn start(home: &mcli_core::McliHome) -> (Arc<Feed>, Arc<Recorder>) {
-    let feed = Feed::start(home);
+    let feed = Feed::start(home, DEFAULT_RETENTION_DAYS);
     let options = Options {
         identity: Box::new(|_| "dev@example.test".into()),
         tap: Some(feed.clone()),
