@@ -1,9 +1,12 @@
-# Checkpoint (2026-12-19, plan 24 tasks 1-8 built and committed locally)
+# Checkpoint (2026-12-19, plan 24 tasks 1-8 built; pull requests #1 and #2 open)
 
 ## State
 
-- Branch `feat/verbs`, local only, cut from `feat/mcp` at `af5f97b`; nothing pushed, no pull requests.
-- Plan 24 is in nine local commits, newest first: `report` (`4f1a91f`), `test` (`4da6c91`), a
+- Branch `feat/verbs`, cut from `feat/mcp` at `af5f97b`, pushed to origin on 2026-12-19.
+- Open pull requests, neither merged: #1 `feat/mcp` into `main` (nine commits, 242 files), and
+  #2 `feat/verbs` into `feat/mcp` (nine commits, stacked on #1; GitHub retargets it to `main` when
+  #1 merges). Their descriptions list the open decisions and gaps.
+- Plan 24 is in nine commits (plus a checkpoint refresh, `6b9d9d1`), newest first: `report` (`4f1a91f`), `test` (`4da6c91`), a
   README and checkpoint commit, `scan`, `commit` and `push`, `remediate`, `explain`, `check`.
   Another session in this worktree wrote `scan` and its 24-TC-12 test; it is its own commit.
 - All eight tasks are built. Full gate `scripts/verify.sh`: 108/108 PASS on 2026-12-19, run on
@@ -19,9 +22,8 @@
 
 ## Next step
 
-The owner's call: pull requests for `feat/mcp` into `main`, then `feat/verbs` into `feat/mcp`
-or `main` (offered, not answered). Nothing was opened. A `/release` waits on that merge, and
-on the "Waiting on owner" answers below.
+The owner reviews and merges #1, then #2. Nothing was merged. A `/release` waits on those merges
+and on the "Waiting on owner" answers below.
 
 Task 5 and 7 designs were the agent's and the owner has not reviewed them: only Claude Code is
 detected as an assistant; `push` takes configured remotes and local branches only; `test` runs
@@ -34,8 +36,9 @@ Baseline: `scripts/verify.sh --quick`.
 The owner said, verbatim: "yes, start plan 24 on a local branch" (asked as: the command frame and
 `mcli check`, without pushing). Then: "commit it to feat/verbs", "yes, make those three commits
 locally, no push", "split the scan files into their own local commit", and "yes, commit
-those locally" (three times, for the README, `test` and `report`). All used up.
-Nothing approves a further commit, push or pull request.
+those locally" (three times, for the README, `test` and `report`), then "open pull requests for
+feat/mcp and feat/verbs". That one approved pushing `feat/verbs` and opening #1 and #2; used up.
+Nothing approves a merge, a release or any further push.
 
 ## Dead ends and traps
 
@@ -51,8 +54,7 @@ Nothing approves a further commit, push or pull request.
 
 ## Waiting on owner
 
-1. Further commits and pushes: approvals cover only work already pushed. Offered and not yet
-   answered: a pull request from `feat/mcp` into `main`.
+1. Review and merge of #1 and #2. Further commits and pushes need a new approval.
 2. Signed org config: answered; see the end of `docs/adr/0008-signed-org-config.md`.
 3. Plan 08 text let a local file loosen non-security rules. Built tighten-only instead (G3 and the
    IF-06 contract). Confirm, or ask for the looser form.
