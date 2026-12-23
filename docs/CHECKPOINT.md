@@ -1,52 +1,55 @@
-# Checkpoint (2026-12-15)
+---
+status: COMPLETE (nothing in progress; waiting on the owner's next request)
+next: `git status -sb && scripts/verify.sh --quick`
+---
+
+# Checkpoint (2026-12-23)
+
+**Status:** COMPLETE. Nothing in progress.
 
 ## State
 
-- Branch `feat/mcp`: plan 09 (`0347623`) plus follow-up commits of fixes, pushed. No pull requests.
-- Full gate `scripts/verify.sh` on the committed code: **89/89 PASS**.
-- `.claude/` stays untracked; never `git add` it.
-- ADR 0008 built, committed and pushed to `feat/mcp`; full gate 99/99. No pull request.
-- Bypass log, lineage retention and export schema built; full gate 101/101 with the new tests (run locally).
+- Branch `feat/mcp` is at `8fac0ea`, equal to `origin/feat/mcp`. Only `.claude/` is untracked;
+  never `git add` it. No pull requests. No background processes started by this session.
+- Full gate `scripts/verify.sh`: **101/101 PASS** (run locally, 2026-12-20).
+- Built this session, all pushed: ADR 0008 follow-ups; bypass reason kept in
+  `<home>/bypass-reasons.jsonl` (0600, 500 chars, 1 MiB cap, never sent); lineage pruning
+  (90 days default, `lineage.retention_days` in the local config only, org/repo layers refuse
+  it; `Feed::start(home, retention_days)`); lineage export schema `mcli.lineage.export/v1`
+  (`schema`, `found`, `graph`, `gaps`, `note`; old `api_version`/`provenance` keys gone).
+- Tests added: `tests/system/bypass_log.rs`, `tests/integration/lineage_prune.rs`, a case in
+  `tests/unit/config_merge.rs`.
 
 ## Next step
 
-Nothing in progress. ADR 0008 is done; wait for the owner's next request.
-
-Decided while building (tell the owner): required packs must be signed by a `packs` key in the
-system file and keep rule precedence; an optional bundle once accepted is strict if removed;
-rootless containers (user namespaces) get the strict state.
-
-Open limits: daemon socket and `org-state.json` are user-owned (same-user process can answer
-`/v1/org/mcp`, or delete record and cache to look never-synced); duplicate required pattern id
-makes injection ambiguous; MCP rule view has no org layer; built-in check ids overridable by a
-user pack; no signed end-to-end test; Linux only. Cleanups: `SystemOrg::check(bytes)`,
-`SyncOptions.required`.
+Wait for the owner's request. Nothing approves a further commit, push or PR: each push so far
+was approved one at a time.
 
 ## Authorizations
 
-The owner approved committing and pushing the ADR 0008 build to `feat/mcp`, without a pull
-request. That is used up. Nothing approves a further commit, push or PR.
+None outstanding. All earlier commit/push approvals are used up.
 
 ## Dead ends and traps
 
-- The build box sometimes refuses SSH after quick reconnects; retry later or build locally with
-  `umask 022` and a target dir off `/tmp`.
-- Leftover fix build outputs (`cargo-target/mydevcli-fix{a,b,c}`, about 31 GB) can be deleted.
+- The build box refuses SSH intermittently (plain `ssh` and `ssh -6` have each failed on
+  different days); on failure run the gate locally with `umask 022` and
+  `CARGO_TARGET_DIR=/datanapps/cargo-target/mydevcli-ret`, never `/tmp`.
+- `config_*` tests fail under umask 002 or a world-writable temp dir.
+- Repo is public: no build-box name or local paths in files.
 
-## Open after the fixes
+## Open limits
 
-- Follow-up hardening items are in the agent's private memory notes, not here: public repo.
-- `config_*` tests fail under umask 002 or a world-writable temp dir (also before these fixes).
+Daemon socket and `org-state.json` are user-owned; a duplicate required pattern id makes
+injection ambiguous; the MCP rule view has no org layer; built-in check ids are overridable by
+a user pack; no signed end-to-end test; Linux only. Cleanups: `SystemOrg::check(bytes)`,
+`SyncOptions.required`. Leftover build outputs under `cargo-target/mydevcli-*` can be deleted.
 
 ## Waiting on owner
 
-1. Further commits and pushes: approvals cover only work already pushed.
-2. Signed org config: answered; see the end of `docs/adr/0008-signed-org-config.md`.
-3. Decided 2026-12-19 and built: tighten-only config kept; bypass reason kept locally in
-   `bypass-reasons.jsonl`; lineage retention 90 days (`lineage.retention_days`, local file only);
-   lineage export has its own schema `mcli.lineage.export/v1`. Tests: `tests/system/bypass_log.rs`,
-   `tests/integration/lineage_prune.rs`. `Feed::start(home, retention_days)` takes the retention, so a test covers retention 0.
-4. GSD onboarding: answered "recommend no, `plans/` is the contract"; no reply.
+1. Nothing. GSD onboarding was declined by the owner (2026-12-23); `plans/` stays the contract.
+
+Decided 2026-12-19 and built: tighten-only config kept; bypass reason kept locally; retention
+90 days; own export schema.
 
 ## Lessons from plan 08
 
