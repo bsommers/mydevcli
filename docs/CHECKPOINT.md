@@ -1,19 +1,89 @@
-# Checkpoint (2026-12-13 ~21:00, claude-ultra session)
+---
+status: COMPLETE (nothing in progress; waiting on the owner's next request)
+next: `git status -sb && scripts/verify.sh --quick`
+---
 
-**A claude-pro session (6ce51343) was set to auto-resume at 9:30pm. If you are it: stop, do not edit
-this repo or redo this work.**
+# Checkpoint (2026-12-25)
+
+**Status:** COMPLETE. Nothing in progress.
 
 ## State
 
-- Branch `main` at `05a734b` (pushed). Everything since is **uncommitted** (about 134 paths, all
-  intended): owner decisions, plan 25, plan 14 part A, plan 04, plan 05, macOS CI fix, client
-  connect retry, quiet `git init` fix, docs sync.
-- Baseline: `scripts/verify.sh` 33/33, `scripts/examples.sh` ok. Release `hook_latency` and
-  `cargo deny` ok (before the last small changes). Linux only; build with
-  `CARGO_TARGET_DIR` set off the repo disk.
-- No agents or daemons running. The remote build box was unreachable; all runs were local.
-- CI for `05a734b` failed on macOS only (`agent_socket`: likely fd limit 256, reproduced on Linux;
-  `agent_lifecycle`: guess, full accept queue). Fixes are unverified on macOS.
+- Branch `feat/mcp` carries `mcli sync --update [PACK]` on top of `3dd2841`; PR to `main` opened. Only `.claude/` is untracked;
+  never `git add` it. No pull requests. No background processes started by this session.
+- Full gate `scripts/verify.sh`: **101/101 PASS** (run locally, 2026-12-25; the build box was unreachable).
+- Built this session, all pushed: ADR 0008 follow-ups; bypass reason kept in
+  `<home>/bypass-reasons.jsonl` (0600, 500 chars, 1 MiB cap, never sent); lineage pruning
+  (90 days default, `lineage.retention_days` in the local config only, org/repo layers refuse
+  it; `Feed::start(home, retention_days)`); lineage export schema `mcli.lineage.export/v1`
+  (`schema`, `found`, `graph`, `gaps`, `note`; old `api_version`/`provenance` keys gone).
+- Tests added: `tests/system/bypass_log.rs`, `tests/integration/lineage_prune.rs`, a case in
+  `tests/unit/config_merge.rs`.
+
+## Next step
+
+Wait for the owner's request. Nothing approves a further commit, push or PR: each push so far
+was approved one at a time.
+
+## Authorizations
+
+None outstanding. All earlier commit/push approvals are used up.
+
+## Dead ends and traps
+
+- The build box refuses SSH intermittently (plain `ssh` and `ssh -6` have each failed on
+  different days); on failure run the gate locally with `umask 022` and
+  `CARGO_TARGET_DIR=/datanapps/cargo-target/mydevcli-ret`, never `/tmp`.
+- `config_*` tests fail under umask 002 or a world-writable temp dir.
+- Repo is public: no build-box name or local paths in files.
+
+## Open limits
+
+Daemon socket and `org-state.json` are user-owned; a duplicate required pattern id makes
+injection ambiguous; the MCP rule view has no org layer; built-in check ids are overridable by
+a user pack; no signed end-to-end test; Linux only. Cleanups: `SystemOrg::check(bytes)`,
+`SyncOptions.required`. Leftover build outputs under `cargo-target/mydevcli-*` can be deleted.
+
+## Waiting on owner
+
+1. Nothing. GSD onboarding was declined by the owner (2026-12-23); `plans/` stays the contract.
+
+Decided 2026-12-19 and built: tighten-only config kept; bypass reason kept locally; retention
+90 days; own export schema.
+
+## Lessons from plan 08
+
+- Never read untrusted YAML into a value tree: aliases expand it (`mcli_config::parse` uses
+  bounded visitors). `mcli-packs` `detect_workspace` still does, off the daemon path.
+- The contract's `wire_enum!` types turn unknown strings into a default; strict input needs its
+  own enums.
+
+## Where to look
+
+- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (09 is the latest).
+- Plan 08: `src/mcli-config`, `src/mcli-agent/src/settings.rs`, `src/mcli-cli/src/cmd/config.rs`.
+- Lineage: `src/mcli-lineage`, `src/mcli-agent/src/lineage.rs`, `src/mcli-cli/src/cmd/lineage.rs`.
+- Existing installs need `mcli bootstrap` again to get the `post-commit` shim.
+- Integrator notes for plans 06 and 07: this file as of commit `f4637f2`.
+
+## Remote build
+
+Heavy builds and the gate run on the Linux build box (see the private global instructions). rsync the
+tree (exclude `target`, `.venv`, `.claude`) to `~/wt/mydevcli-<label>`,
+`CARGO_TARGET_DIR=$HOME/cargo-target/mydevcli-<label>`, `~/.cargo/bin` on PATH.
+
+**Repo is public: no build-box name or local paths in files.**
+
+## Known gaps outside plan 13
+
+Not rechecked against the latest code:
+
+- Not wired: per-workspace targeting, approved MCP server list in hook rules (no org config yet), shadow hits not
+  recorded, one patch per response.
+- 06-TC-11 gate not in `validate-pack` (no golden-set format: needs a contract decision).
+- Tampering while the daemon runs only logs; the warning shows after restart.
+- BFO/CCO/PROV-O imports (14-TC-12); 14-TC-10 passes vacuously until a release tag exists.
+- No live Claude Code test; bootstrap never run on the real HOME.
 
 ## Owner decisions (verbatim)
 
@@ -30,22 +100,13 @@ this repo or redo this work.**
 - "mcli is the front door or the primary user interface to software factories (dim, dark, other at
   any level 1-5)"
 - "Work in parallel subagents whenever possible"
+- "make sure we're able to work with this vizualizer and track along with its related ontolgoies
+  (the viewer and the ontologies should always be pluggable and replaceable!)
+  https://github.com/bsommers/ontology-graph-visualizer.git" (plan 26; 26-TC-02 must run against the
+  real viewer loader. Told owner: built-in registry stays active; export shows tiers 3-4 unless
+  `--all-tiers`.)
 
-## Waiting on owner
-
-- Commit and push: approved 2026-12-13 ("yes, commit and push, then watch CI").
-- Choices to confirm: no `mcli` confirmation prompt on commit/push; signed-policy override is not a
-  loosening; daemon down means warn (`standard`) or block (`critical`); writes outside the Claude
-  Code project are refused (may be noisy); two new licences in `deny.toml` (ISC,
-  CDLA-Permissive-2.0); telemetry key is a 0600 file (no keychain), so `telemetry` reports degraded.
-
-## Not done
-
-- BFO/CCO/PROV-O imports (14-TC-12); 14-TC-10 passes vacuously until a release tag exists.
-- No rules yet (plans 06, 07), so every checked request is allowed. No live Claude Code test;
-  bootstrap never run on the real HOME. Only `hook.evaluated` events are emitted.
-
-## Next
-
-1. On owner approval: commit, push, then `gh run watch` and check the macOS job.
-2. Then plans 06 and 07 (rules and signed policy), and 13 (lineage).
+Confirmed choices ("yes, start plans 06 and 07 and keep those choices"): no `mcli` confirmation prompt
+on commit/push; signed-policy override is not a loosening; daemon down means warn (`standard`) or
+block (`critical`); writes outside the Claude Code project are refused; ISC and CDLA-Permissive-2.0
+in `deny.toml`; telemetry key is a 0600 file.

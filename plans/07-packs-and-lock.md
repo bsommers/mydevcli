@@ -68,3 +68,23 @@ Verify: `scripts/verify.sh`.
 ## Done when
 Two signed packs from separate directories compose, pin and reload identically offline, and
 every tampering case is refused.
+
+## As built (2026-12-13)
+
+- Crate `mcli-packs`: bundle build, sign and verify, `compose`, sources, cache, lock, atomic
+  activation. CLI `sync`, `lock`, `pack`, `init`. The daemon loads verified packs from
+  `<mcli home>/mcli-sources.yaml`, reloads every 5 s and limits snapshot age to 7 days.
+- Signing is Ed25519 through `ring` (`docs/adr/0002-signing.md`). Keyless identities, `cosign`
+  and a transparency log were compared from their documentation only; none is built.
+- A pack rejected at startup leaves a warning and does not block (owner).
+
+Not done:
+- `oci://` sources; TLS is untested; the registry index signature is ignored.
+- `mcli sync --update [PACK]` moves an exact pin in the home lock (all packs when no name is
+  given); without it a pin never moves.
+- Tampering while the daemon runs is only logged; the warning shows after a restart.
+- No per-workspace targeting in the daemon.
+- No `sync.completed` event, no metrics or health report (G11), no PROV (G15).
+- The `escalate` flag is not carried, concepts are not checked, cached blobs are never
+  removed, and there is no `pack keygen`.
+- TC-10 runs two syncs as threads, not processes.

@@ -1,0 +1,3 @@
+ogv-hospitality.stack.json is the default stack of ontology-graph-visualizer
+(https://github.com/bsommers/ontology-graph-visualizer, commit 7604796),
+written by its `export-ir --sample-stack` script. Apache License 2.0.

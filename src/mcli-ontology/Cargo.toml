@@ -1,0 +1,29 @@
+[package]
+name = "mcli-ontology"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+mcli-contracts = { path = "../mcli-contracts" }
+mcli-core = { path = "../mcli-core" }
+rustix = { version = "1", features = ["process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "ontology_export"
+path = "../../tests/unit/ontology_export.rs"
+
+[[test]]
+name = "ontology_sources"
+path = "../../tests/integration/ontology_sources.rs"
+
+[[test]]
+name = "ontology_inputs"
+path = "../../tests/security/ontology_inputs.rs"

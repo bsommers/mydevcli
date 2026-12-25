@@ -1,0 +1,32 @@
+[package]
+name = "mcli-lineage"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+mcli-contracts = { path = "../mcli-contracts" }
+mcli-core = { path = "../mcli-core" }
+rusqlite = { version = "0.41", features = ["bundled"] }
+rustix = { version = "1", features = ["process"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "lineage_trace"
+path = "../../tests/unit/lineage_trace.rs"
+
+[[test]]
+name = "lineage_constraints"
+path = "../../tests/unit/lineage_constraints.rs"
+
+[[test]]
+name = "lineage_export"
+path = "../../tests/security/lineage_export.rs"
+
+[[test]]
+name = "lineage_million"
+path = "../../tests/perf/lineage_million.rs"

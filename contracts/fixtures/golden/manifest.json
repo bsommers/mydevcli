@@ -9,7 +9,7 @@
   "concepts": [
     "sec:sql-injection"
   ],
-  "ontology_revision": "sha256:c56462d4cfbb3f014491b2221d60d10d2367f54cd850c9149263361084d884a6",
+  "ontology_revision": "sha256:bb0459a6c2451b085f9a33e72cf751cfe1c8ea7f7454e021ec94481c616976e2",
   "transport": {
     "protocol": "wasm_sandbox",
     "endpoint": "pack://golden/appsec"

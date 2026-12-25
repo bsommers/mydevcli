@@ -1,0 +1,62 @@
+{
+  "apiVersion": "mcli/v1",
+  "kind": "OrgConfig",
+  "sequence": 17,
+  "tags": [
+    "payments"
+  ],
+  "rules": {
+    "sec-004": {
+      "mode": "warn",
+      "on_unavailable": "warn",
+      "bypassable": true,
+      "downgradable": true
+    }
+  },
+  "require_packs": [
+    {
+      "name": "org-security",
+      "min_version": "2.1.0"
+    }
+  ],
+  "mcp": {
+    "servers": [
+      {
+        "id": "mcp-forge/threat-model-advisor",
+        "transport": {
+          "http": {
+            "url": "https://forge.example.com/mcp"
+          }
+        },
+        "tools": [
+          {
+            "name": "analyze",
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ],
+        "timeout_ms": 10000,
+        "max_output_bytes": 1048576
+      },
+      {
+        "id": "org/lint",
+        "transport": {
+          "stdio": {
+            "command": "/opt/org/bin/lint-mcp",
+            "args": [
+              "--quiet"
+            ],
+            "sha256": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        },
+        "tools": [
+          {
+            "name": "run",
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ],
+        "timeout_ms": 5000,
+        "max_output_bytes": 65536
+      }
+    ]
+  }
+}

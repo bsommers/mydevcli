@@ -5,6 +5,7 @@ mod cmd;
 mod hook;
 mod install;
 pub mod log;
+mod patches;
 
 use std::ffi::OsString;
 

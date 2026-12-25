@@ -1,0 +1,45 @@
+{
+  "expect": "bundle",
+  "document": {
+    "api_version": "v1",
+    "event_id": "ev-1",
+    "time": "2026-12-13T12:00:00Z",
+    "trace_id": "abababababababababababababababab",
+    "span_id": "cdcdcdcdcdcdcdcd",
+    "event_type": "config.rejected",
+    "actor": {
+      "developer_id": "abababababababababababababababababababababababababababababababab",
+      "surface": "claude-code",
+      "agent_version": "0.1.0"
+    },
+    "workspace": {
+      "repo_id": "abababababababababababababababababababababababababababababababab",
+      "domain_tags": [
+        "payments"
+      ],
+      "lock_digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    "provenance": {
+      "@context": {
+        "prov": "http://www.w3.org/ns/prov#",
+        "mcli": "https://mcli.invalid/ns#"
+      },
+      "@graph": [
+        {
+          "@id": "urn:mcli:activity:ev-1",
+          "@type": "prov:Activity"
+        }
+      ]
+    },
+    "concepts": [
+      "sec:sql-injection"
+    ],
+    "ontology_revision": "sha256:abababababababababababababababababababababababababababababababab",
+    "bundle": {
+      "digest": "sha256:abababababababababababababababababababababababababababababababab",
+      "sequence": 17,
+      "signer": "publisher@example.com",
+      "error": "line 3: unknown field"
+    }
+  }
+}

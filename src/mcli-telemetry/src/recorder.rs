@@ -13,9 +13,9 @@ use mcli_contracts::{HealthReport, HealthStatus};
 use mcli_core::McliHome;
 
 use crate::keys::Keys;
-use crate::scrub::{scrub, RawEvent};
+use crate::scrub::{local_facts, scrub, RawEvent};
 use crate::wal::{self, Wal, DEFAULT_CAP_BYTES};
-use crate::{Config, EventSink};
+use crate::{Config, EventSink, Tap};
 
 /// How long stopping waits for queued events to be written.
 const DRAIN_WAIT: Duration = Duration::from_secs(1);
@@ -30,6 +30,8 @@ pub struct Options {
     pub max_pages: Option<u32>,
     /// The git identity for a workspace.
     pub identity: Box<dyn Fn(&str) -> String + Send>,
+    /// Takes every envelope, whether or not the queue can hold it (plan 13).
+    pub tap: Option<Arc<dyn Tap>>,
 }
 
 impl Default for Options {
@@ -39,6 +41,7 @@ impl Default for Options {
             cap_bytes: DEFAULT_CAP_BYTES,
             max_pages: None,
             identity: Box::new(git_identity),
+            tap: None,
         }
     }
 }
@@ -90,28 +93,37 @@ pub struct Recorder {
     shared: Arc<Shared>,
     done: Mutex<Receiver<()>>,
     since: SystemTime,
+    tap: Option<Arc<dyn Tap>>,
 }
 
 struct Writer {
     home: McliHome,
     options: Options,
     shared: Arc<Shared>,
-    store: Option<(Wal, Keys)>,
+    keys: Option<Keys>,
+    store: Option<Wal>,
     identities: HashMap<String, String>,
 }
 
 impl Writer {
-    /// Opens on first use and again after a failure; a corrupt file is moved
-    /// aside and a new one started.
-    fn open(&mut self) -> Option<&mut (Wal, Keys)> {
-        if self.store.is_none() {
+    /// Loads on first use and again after a failure.
+    fn load_keys(&mut self) {
+        if self.keys.is_none() {
             let keys = Keys::load_or_create(&wal::key_path(&self.home));
             self.shared
                 .key_failed
                 .store(keys.is_err(), Ordering::Relaxed);
-            let keys = keys
+            self.keys = keys
                 .map_err(|e| tracing::warn!(error = %e, "telemetry is off"))
-                .ok()?;
+                .ok();
+        }
+    }
+
+    /// Opens on first use and again after a failure; a corrupt file is moved
+    /// aside and a new one started.
+    fn open(&mut self) {
+        self.load_keys();
+        if self.store.is_none() && self.keys.is_some() {
             let path = self.home.wal_db();
             let mut opened = Wal::open(&path, self.options.max_pages);
             if opened.as_ref().is_err_and(|e| e.is_corrupt()) {
@@ -119,11 +131,10 @@ impl Writer {
                 opened = Wal::open(&path, self.options.max_pages);
             }
             match opened {
-                Ok(wal) => self.store = Some((wal, keys)),
+                Ok(wal) => self.store = Some(wal),
                 Err(e) => tracing::warn!(error = %e, "cannot open the telemetry store"),
             }
         }
-        self.store.as_mut()
     }
 
     fn set_aside(&self) {
@@ -150,13 +161,25 @@ impl Writer {
                 .clone();
         }
         let cap = self.options.cap_bytes;
-        let written = match self.open() {
-            Some((wal, keys)) => wal.append(&scrub(event, keys), keys, cap),
-            None => {
-                self.shared.write_failed.store(true, Ordering::Relaxed);
-                return self.shared.dropped();
+        self.open();
+        let Some(keys) = &self.keys else {
+            self.shared.write_failed.store(true, Ordering::Relaxed);
+            if let Some(tap) = &self.options.tap {
+                tap.lost(1);
             }
+            return self.shared.dropped();
         };
+        let local = self.options.tap.as_ref().map(|_| local_facts(&event, keys));
+        let envelope = scrub(event, keys);
+        // Ahead of the queue: what telemetry drops, lineage keeps.
+        if let (Some(tap), Some(local)) = (&self.options.tap, local) {
+            tap.record(&envelope, local);
+        }
+        let Some(wal) = &mut self.store else {
+            self.shared.write_failed.store(true, Ordering::Relaxed);
+            return self.shared.dropped();
+        };
+        let written = wal.append(&envelope, keys, cap);
         match written {
             Ok(()) => {
                 self.shared.write_failed.store(false, Ordering::Relaxed);
@@ -177,7 +200,7 @@ impl Writer {
 
     fn save_drops(&mut self) {
         let n = self.shared.unsaved_drops.swap(0, Ordering::Relaxed);
-        let Some((wal, _)) = self.store.as_ref().filter(|_| n > 0) else {
+        let Some(wal) = self.store.as_ref().filter(|_| n > 0) else {
             self.shared.unsaved_drops.fetch_add(n, Ordering::Relaxed);
             return;
         };
@@ -205,6 +228,7 @@ impl Writer {
 impl Recorder {
     /// Never fails: trouble shows in [`EventSink::health`].
     pub fn start(home: &McliHome, options: Options) -> Self {
+        let tap = options.tap.clone();
         let shared = Arc::new(Shared::default());
         let (queue, events) = mpsc::sync_channel(options.queue);
         let (finished, done) = mpsc::channel::<()>();
@@ -212,6 +236,7 @@ impl Recorder {
             home: home.clone(),
             options,
             shared: shared.clone(),
+            keys: None,
             store: None,
             identities: HashMap::new(),
         };
@@ -230,6 +255,7 @@ impl Recorder {
             shared,
             done: Mutex::new(done),
             since: SystemTime::now(),
+            tap,
         }
     }
 
@@ -273,8 +299,22 @@ impl EventSink for Recorder {
         let Some(queue) = &self.queue else { return };
         match queue.try_send(Message::Event(Box::new(event))) {
             Ok(()) => {}
-            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => self.shared.dropped(),
+            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
+                self.shared.dropped();
+                if let Some(tap) = &self.tap {
+                    tap.lost(1);
+                }
+            }
         }
+    }
+
+    fn lineage_losing(&self) -> bool {
+        self.tap.as_ref().is_some_and(|tap| tap.losing())
+    }
+
+    fn reports(&self) -> Vec<HealthReport> {
+        let tap = self.tap.as_ref().map(|tap| tap.health());
+        std::iter::once(self.health()).chain(tap).collect()
     }
 
     fn losing(&self) -> bool {

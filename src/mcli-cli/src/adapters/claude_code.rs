@@ -81,8 +81,8 @@ impl AssistantAdapter for ClaudeCode {
         })
     }
 
-    fn render(&self, response: &HookEvalResponse) -> AdapterOutput {
-        let text = describe(response);
+    fn render(&self, response: &HookEvalResponse, note: Option<&str>) -> AdapterOutput {
+        let text = describe(response, note);
         // Never `permissionDecision: allow`: that would skip the user's prompt.
         if response.decision != Decision::Allow {
             return AdapterOutput {

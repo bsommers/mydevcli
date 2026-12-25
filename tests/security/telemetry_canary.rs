@@ -66,6 +66,13 @@ fn canaries_reach_neither_the_wal_nor_the_export() {
     raw.concepts = vec!["canary:not-registered".into()];
     raw.domain_tags = vec!["CANARY code;".into()];
     raw.lock_digest = Some("CANARY-lock".into());
+    raw.files = vec![mcli_telemetry::FileRef {
+        blob: "CANARY-blob".into(),
+        path: Some("CANARY-file".into()),
+        from: Some("CANARY-from".into()),
+        written: true,
+    }];
+    raw.commit = Some("CANARY-commit".into());
     mcli_telemetry::EventSink::emit(&recorder, raw);
     recorder.flush();
 

@@ -49,6 +49,10 @@ mcp_bindings:
     auto_attach_when: [api-route-created]
 ```
 
+A pattern's `params` file is JSON, `{"<name>": {"required": bool, "default": "…", "pattern": "…"}}`
+(all three optional), not a JSON Schema. A value without a declared `pattern` takes only
+`[A-Za-z0-9_.-]{1,64}`.
+
 A pattern may also list what it `provides`. These fields are validated today; nothing acts on
 them until plans 06, 07 and 09.
 

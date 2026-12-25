@@ -1,9 +1,19 @@
 //! The command tree. Each plan adds its commands here.
 
 pub(crate) mod agent;
+mod config;
 mod doctor;
+mod lineage;
+mod mcp;
+mod ontology;
+mod org;
+mod pack;
+mod patch;
 mod paths;
+mod pattern;
+mod probe;
 mod stats;
+mod sync;
 mod telemetry;
 
 use std::path::PathBuf;
@@ -76,6 +86,79 @@ pub enum Command {
         #[command(subcommand)]
         action: telemetry::Action,
     },
+    /// Export, compare and view ontologies
+    Ontology {
+        #[command(subcommand)]
+        action: ontology::Action,
+    },
+    /// Fetch, verify and activate the configured packs
+    Sync {
+        /// Accept a version lower than one already seen
+        #[arg(long)]
+        allow_downgrade: bool,
+        /// Move a pack's pin to the newest release its constraint allows
+        /// (every pack when no name is given)
+        #[arg(long, num_args = 0..=1)]
+        update: Option<Option<String>>,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write this repository's mcli.lock without activating anything
+    Lock {
+        /// Move this pack to the newest release its constraint allows
+        #[arg(long)]
+        update: Option<String>,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Build, sign and verify rule packs
+    Pack {
+        #[command(subcommand)]
+        action: pack::Action,
+    },
+    /// Publish, install and inspect the organisation configuration
+    Org {
+        #[command(subcommand)]
+        action: org::Action,
+    },
+    /// See and tighten the rules in force
+    Config {
+        #[command(subcommand)]
+        action: config::Action,
+    },
+    /// Explain how a file or commit came to be, from what mcli observed
+    Lineage {
+        /// A file, or a commit
+        target: String,
+        /// Print the shareable JSON: no paths
+        #[arg(long)]
+        json: bool,
+    },
+    /// Start a repository's mcli.lock and stack tag
+    Init {
+        #[arg(long)]
+        stack: String,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Scaffold files from the patterns of installed packs
+    Pattern {
+        #[command(subcommand)]
+        action: pattern::Action,
+    },
+    /// Offer patterns and approved tools to AI assistants over MCP
+    Mcp {
+        #[command(subcommand)]
+        action: mcp::Action,
+    },
+    /// Apply a patch a hook offered
+    Patch {
+        #[command(subcommand)]
+        action: patch::Action,
+    },
     /// Show where mcli keeps its state
     Paths {
         /// Print JSON
@@ -126,7 +209,22 @@ impl Command {
                 })
             }
             Command::Stats { json } => done(stats::run(env, json)?),
+            Command::Ontology { action } => ontology::run(env, action),
             Command::Telemetry { action } => done(telemetry::run(env, action)?),
+            Command::Sync {
+                allow_downgrade,
+                update,
+                json,
+            } => sync::sync(env, allow_downgrade, update, json),
+            Command::Lock { update, json } => sync::lock(env, update, json),
+            Command::Pack { action } => pack::run(env, action),
+            Command::Org { action } => org::run(env, action),
+            Command::Init { stack, json } => sync::init(&stack, json),
+            Command::Patch { action } => patch::run(env, action),
+            Command::Mcp { action } => done(mcp::run(env, action)?),
+            Command::Pattern { action } => done(pattern::run(env, action)?),
+            Command::Config { action } => done(config::run(env, action)?),
+            Command::Lineage { target, json } => done(lineage::run(env, &target, json)?),
         }
     }
 }

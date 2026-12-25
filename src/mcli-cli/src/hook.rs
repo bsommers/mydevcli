@@ -10,12 +10,14 @@ use std::time::{Duration, Instant};
 
 use mcli_agent::client::{self, Failure};
 use mcli_agent::fallback;
+use mcli_agent::lineage::{self, CommitRecord};
+pub(crate) use mcli_agent::writes::ids;
 use mcli_contracts::{Actor, HookEvalRequest, HookEvalResponse, Payload, Trigger};
 use mcli_core::{Decision, Env, McliHome};
 use mcli_domain::fallback::{also_unchecked, unchecked, FailAction};
 
 use crate::adapters::{self, describe, git, AdapterError, AdapterOutput, AssistantAdapter};
-use crate::Outcome;
+use crate::{patches, Outcome};
 
 /// How long a hook waits for a daemon it has started.
 const START_WAIT: Duration = Duration::from_millis(200);
@@ -28,6 +30,7 @@ const BLOCK: u8 = 2;
 enum Event {
     PreCommit,
     PrePush,
+    PostCommit,
     Assistant(Box<dyn AssistantAdapter>),
 }
 
@@ -35,6 +38,7 @@ fn event(env: &dyn Env, name: &str) -> Option<Event> {
     match name {
         "git:pre-commit" => Some(Event::PreCommit),
         "git:pre-push" => Some(Event::PrePush),
+        "git:post-commit" => Some(Event::PostCommit),
         _ => {
             let (harness, phase) = name.strip_prefix("ai:")?.split_once(':')?;
             let adapter = adapters::REGISTRY.iter().find(|a| a.name == harness)?;
@@ -43,8 +47,11 @@ fn event(env: &dyn Env, name: &str) -> Option<Event> {
     }
 }
 
+/// Non-empty asks a git hook to only record what bypassable rules find.
+const BYPASS: &str = "MCLI_BYPASS_REASON";
+
 /// `--home` outranks the environment, so an installed hook cannot be redirected.
-struct Pinned<'a>(Option<&'a Path>, &'a dyn Env);
+pub(crate) struct Pinned<'a>(pub(crate) Option<&'a Path>, pub(crate) &'a dyn Env);
 
 impl Env for Pinned<'_> {
     fn var(&self, key: &str) -> Option<OsString> {
@@ -72,9 +79,10 @@ pub fn run(env: &dyn Env, home: Option<&Path>, name: &str, args: &[String]) -> O
     // The default hook prints the panic message, which may quote a file.
     std::panic::set_hook(Box::new(|_| {}));
     let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match event {
-        Event::Assistant(adapter) => assistant(&home, adapter.as_ref()),
-        Event::PreCommit => git_hook(&home, Trigger::PreCommit, args),
-        Event::PrePush => git_hook(&home, Trigger::PrePush, args),
+        Event::Assistant(adapter) => assistant(env, &home, adapter.as_ref()),
+        Event::PreCommit => git_hook(env, &home, Trigger::PreCommit, args),
+        Event::PrePush => git_hook(env, &home, Trigger::PrePush, args),
+        Event::PostCommit => post_commit(&home),
     }));
     match ran {
         Ok(out) => Outcome {
@@ -99,21 +107,52 @@ fn input() -> Result<Vec<u8>, AdapterError> {
     Ok(bytes)
 }
 
-fn assistant(home: &McliHome, adapter: &dyn AssistantAdapter) -> AdapterOutput {
+fn assistant(env: &dyn Env, home: &McliHome, adapter: &dyn AssistantAdapter) -> AdapterOutput {
+    // Only after a tool has run does the file hold what the patch was made from.
+    let mut written_in = None;
     let response = match input().and_then(|bytes| adapter.parse(&bytes)) {
         Ok(request) => {
+            if request.trigger == Trigger::PostToolUse {
+                written_in = Some(request.workspace_root.clone());
+            }
             let action = action(home, Path::new(&request.workspace_root));
-            ask(home, &request).unwrap_or_else(|why| unchecked(action, &describe_failure(why)))
+            ask(home, &request, false).unwrap_or_else(|why| unchecked(action, &why.to_string()))
         }
         Err(AdapterError(why)) => {
             let cwd = std::env::current_dir().unwrap_or_default();
             unchecked(action(home, &project_root(&cwd)), &why)
         }
     };
-    adapter.render(&response)
+    let note = written_in.and_then(|root| keep_patch(env, home, &root, &response));
+    adapter.render(&response, note.as_deref())
 }
 
-fn git_hook(home: &McliHome, trigger: Trigger, args: &[String]) -> AdapterOutput {
+/// Saves a response's patch for `mcli patch apply` and says how to use it.
+/// Failing to save changes nothing about the decision.
+fn keep_patch(
+    env: &dyn Env,
+    home: &McliHome,
+    root: &str,
+    response: &HookEvalResponse,
+) -> Option<String> {
+    let patch = response.patch.as_ref()?;
+    Some(match patches::save(home, root, patch) {
+        Ok(id) => {
+            // Name the home when a plain `mcli` would look elsewhere.
+            let elsewhere = McliHome::resolve(env).ok().as_ref() != Some(home);
+            let prefix = if elsewhere {
+                let path = home.root().to_string_lossy().replace('\'', "'\\''");
+                format!("MCLI_HOME='{path}' ")
+            } else {
+                String::new()
+            };
+            format!("to apply it: {prefix}mcli patch apply {id}")
+        }
+        Err(e) => format!("the patch could not be saved ({e})"),
+    })
+}
+
+fn git_hook(env: &dyn Env, home: &McliHome, trigger: Trigger, args: &[String]) -> AdapterOutput {
     let cwd = std::env::current_dir().unwrap_or_default();
     let root = worktree(&cwd);
     let action = action(home, &root);
@@ -125,10 +164,18 @@ fn git_hook(home: &McliHome, trigger: Trigger, args: &[String]) -> AdapterOutput
         _ => git::staged(&root),
     };
     let response = match changes {
-        Ok(changes) => check(home, trigger, &root, action, changes),
+        Ok(changes) => {
+            let reason = env.var(BYPASS).filter(|reason| !reason.is_empty());
+            let bypass = reason.is_some();
+            if let Some(reason) = reason {
+                keep_reason(home, trigger, &root, &reason.to_string_lossy());
+            }
+            check(home, trigger, &root, action, changes, bypass)
+        }
         Err(AdapterError(why)) => unchecked(action, &why),
     };
-    let text = describe(&response);
+    let note = keep_patch(env, home, &root.to_string_lossy(), &response);
+    let text = describe(&response, note.as_deref());
     let mut stderr = String::new();
     if response.decision != Decision::Allow {
         stderr.push_str("mcli did not allow this.\n");
@@ -143,12 +190,94 @@ fn git_hook(home: &McliHome, trigger: Trigger, args: &[String]) -> AdapterOutput
     }
 }
 
+/// Longest reason kept, in characters.
+const MAX_REASON: usize = 500;
+/// The log stops growing here; a bypass still works.
+const MAX_REASON_LOG: u64 = 1 << 20;
+
+/// Write down why a check was skipped, in a file of the owner's alone. The
+/// reason is never sent anywhere. Failing to keep it does not stop the hook.
+fn keep_reason(home: &McliHome, trigger: Trigger, root: &Path, reason: &str) {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = home.root().join("bypass-reasons.jsonl");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() >= MAX_REASON_LOG) {
+        eprintln!("mcli: the bypass reason log is full; this reason was not kept");
+        return;
+    }
+    let reason: String = reason
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(MAX_REASON)
+        .collect();
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let line = serde_json::json!({
+        "at": at,
+        "trigger": format!("{trigger:?}"),
+        "workspace": root.to_string_lossy(),
+        "reason": reason,
+    });
+    let written = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(&path)
+        .and_then(|mut f| writeln!(f, "{line}"));
+    if let Err(e) = written {
+        eprintln!("mcli: the bypass reason could not be kept ({e})");
+    }
+}
+
+/// Link the commit just made to its file versions (plan 13). The commit is
+/// done, so nothing here fails it; what is not recorded is counted and said.
+fn post_commit(home: &McliHome) -> AdapterOutput {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let root = worktree(&cwd);
+    let lost = |n: u64| {
+        lineage::note_missed(home, n);
+        AdapterOutput {
+            stderr: "mcli: the lineage of this commit was not fully recorded\n".into(),
+            ..Default::default()
+        }
+    };
+    let Ok(commit) = git::committed(&root) else {
+        return lost(1);
+    };
+    if commit.files.is_empty() && commit.skipped == 0 {
+        return AdapterOutput::default();
+    }
+    let record = CommitRecord {
+        workspace_root: root.to_string_lossy().into_owned(),
+        commit: commit.id,
+        files: commit.files,
+    };
+    let answer = match client::record_commit(home, &record) {
+        Err(Failure::Unreachable(_)) => {
+            start(home);
+            client::record_commit(home, &record)
+        }
+        answer => answer,
+    };
+    match answer {
+        Err(_) => lost(record.files.len() as u64 + commit.skipped),
+        Ok(_) if commit.skipped > 0 => lost(commit.skipped),
+        Ok(degraded) if !degraded.is_empty() => AdapterOutput {
+            stderr: "mcli: lineage records are being lost\n".into(),
+            ..Default::default()
+        },
+        Ok(_) => AdapterOutput::default(),
+    }
+}
+
 fn check(
     home: &McliHome,
     trigger: Trigger,
     root: &Path,
     action: FailAction,
     changes: git::Changes,
+    bypass: bool,
 ) -> HookEvalResponse {
     let (request_id, trace_id) = ids();
     let mut request = HookEvalRequest {
@@ -167,7 +296,7 @@ fn check(
         },
     };
     let mut missed = changes.unsendable;
-    let mut answer = ask(home, &request);
+    let mut answer = ask(home, &request, bypass);
     // The agent refuses a whole request for one symlink that leaves the repo.
     // Check the rest, and treat the symlinks as unchecked.
     if matches!(answer, Err(Failure::Refused(_))) && !changes.symlinks.is_empty() {
@@ -177,9 +306,9 @@ fn check(
             .partition(|f| changes.symlinks.contains(&f.path));
         missed.extend(links.into_iter().map(|f| f.path));
         request.payload = Payload::Git { staged: rest };
-        answer = ask(home, &request);
+        answer = ask(home, &request, bypass);
     }
-    let mut response = answer.unwrap_or_else(|why| unchecked(action, &describe_failure(why)));
+    let mut response = answer.unwrap_or_else(|why| unchecked(action, &why.to_string()));
     if !missed.is_empty() {
         also_unchecked(&mut response, action, &missed.join(", "));
     }
@@ -187,17 +316,25 @@ fn check(
 }
 
 /// One evaluation, starting the daemon if nothing answers.
-fn ask(home: &McliHome, request: &HookEvalRequest) -> Result<HookEvalResponse, Failure> {
-    match client::evaluate(home, request) {
+fn ask(
+    home: &McliHome,
+    request: &HookEvalRequest,
+    bypass: bool,
+) -> Result<HookEvalResponse, Failure> {
+    let evaluate = match bypass {
+        true => client::evaluate_bypassing,
+        false => client::evaluate,
+    };
+    match evaluate(home, request) {
         Err(Failure::Unreachable(_)) => {
             start(home);
-            client::evaluate(home, request)
+            evaluate(home, request)
         }
         answer => answer,
     }
 }
 
-fn start(home: &McliHome) {
+pub(crate) fn start(home: &McliHome) {
     if UnixStream::connect(home.socket()).is_ok() {
         return;
     }
@@ -217,13 +354,6 @@ fn start(home: &McliHome) {
     }
 }
 
-fn describe_failure(why: Failure) -> String {
-    match why {
-        Failure::Unreachable(e) => format!("the agent is not reachable ({e})"),
-        Failure::Refused(e) => format!("the agent refused the request ({e})"),
-    }
-}
-
 fn action(home: &McliHome, root: &Path) -> FailAction {
     fallback::load(home).action(root)
 }
@@ -237,7 +367,7 @@ pub(crate) fn project_root(dir: &Path) -> PathBuf {
 
 /// What git itself calls the top of the worktree; a bare repository has none,
 /// and git runs its hooks in the git directory.
-fn worktree(cwd: &Path) -> PathBuf {
+pub(crate) fn worktree(cwd: &Path) -> PathBuf {
     let out = std::process::Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
         .current_dir(cwd)
@@ -248,18 +378,4 @@ fn worktree(cwd: &Path) -> PathBuf {
     });
     let dir = top.unwrap_or_else(|| cwd.to_path_buf());
     dir.canonicalize().unwrap_or(dir)
-}
-
-/// A request id and a W3C trace id.
-pub(crate) fn ids() -> (String, String) {
-    let mut bytes = [0u8; 32];
-    let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
-    if read.is_err() {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        let seed = now.map_or(0, |d| d.as_nanos()) ^ u128::from(std::process::id());
-        bytes[..16].copy_from_slice(&seed.to_le_bytes());
-        bytes[16..].copy_from_slice(&seed.to_be_bytes());
-    }
-    let hex = |part: &[u8]| part.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    (hex(&bytes[..16]), hex(&bytes[16..]))
 }

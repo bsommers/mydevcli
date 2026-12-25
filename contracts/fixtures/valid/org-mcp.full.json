@@ -1,0 +1,41 @@
+{
+  "state": "ok",
+  "servers": [
+    {
+      "id": "mcp-forge/threat-model-advisor",
+      "transport": {
+        "http": {
+          "url": "https://forge.example.com/mcp"
+        }
+      },
+      "tools": [
+        {
+          "name": "analyze",
+          "digest": "sha256:abababababababababababababababababababababababababababababababab"
+        }
+      ],
+      "timeout_ms": 10000,
+      "max_output_bytes": 1048576
+    },
+    {
+      "id": "org/lint",
+      "transport": {
+        "stdio": {
+          "command": "/opt/org/bin/lint-mcp",
+          "args": [
+            "--quiet"
+          ],
+          "sha256": "sha256:abababababababababababababababababababababababababababababababab"
+        }
+      },
+      "tools": [
+        {
+          "name": "run",
+          "digest": "sha256:abababababababababababababababababababababababababababababababab"
+        }
+      ],
+      "timeout_ms": 5000,
+      "max_output_bytes": 65536
+    }
+  ]
+}

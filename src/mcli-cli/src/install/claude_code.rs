@@ -1,4 +1,5 @@
-//! Add our hooks to Claude Code's `settings.json`, leaving the rest as written.
+//! Add our hooks to Claude Code's `settings.json` and our MCP server to its
+//! `.claude.json` (user scope), leaving the rest as written.
 
 use std::fmt;
 use std::path::Path;
@@ -137,6 +138,115 @@ fn merge(text: &str, add: &[(&str, Value)]) -> Result<String, serde_json::Error>
     Ok(format!("{}\n", block('{', &members, '}', 0)))
 }
 
+/// Our server's name in `mcpServers`, and so the prefix of its tools.
+const SERVER: &str = "mcli";
+
+/// Exactly what we write, whichever `mcli` and home it names. Anything else
+/// under our name is the person's own, and stays.
+fn is_our_server(entry: &Value) -> bool {
+    let named = entry["command"]
+        .as_str()
+        .is_some_and(|c| Path::new(c).file_name().is_some_and(|n| n == SERVER));
+    let args = entry["args"].as_array();
+    named
+        && args
+            .is_some_and(|a| a.len() == 4 && a[0] == "mcp" && a[1] == "serve" && a[2] == "--home")
+        && entry.as_object().is_some_and(|o| {
+            o.keys()
+                .all(|k| matches!(&**k, "type" | "command" | "args" | "env"))
+                && o.get("env").is_none_or(|e| *e == json!({}))
+        })
+}
+
+/// The file with our server set to `add`, or removed. `None`: theirs is there.
+fn merge_server(text: &str, add: Option<&Value>) -> Result<Option<String>, serde_json::Error> {
+    let top: Object = serde_json::from_str(text)?;
+    let servers: Object = match top.0.iter().find(|(k, _)| k == "mcpServers") {
+        Some((_, raw)) => serde_json::from_str(raw.get())?,
+        None => Object(Vec::new()),
+    };
+    let mut entries = Vec::new();
+    let (mut found, mut removed) = (false, false);
+    for (name, raw) in &servers.0 {
+        if name != SERVER {
+            entries.push(member(name, raw.get()));
+            continue;
+        }
+        let have: Value = serde_json::from_str(raw.get())?;
+        if !is_our_server(&have) {
+            return Ok(None);
+        }
+        found = true;
+        match add {
+            // As written, if it already says the same.
+            Some(want) if *want == have => entries.push(member(name, raw.get())),
+            Some(want) => entries.push(member(name, &want.to_string())),
+            None => removed = true,
+        }
+    }
+    if let (Some(want), false) = (add, found) {
+        entries.push(member(SERVER, &want.to_string()));
+    }
+    let servers_text = block('{', &entries, '}', 1);
+    let mut members = Vec::new();
+    let mut placed = false;
+    for (key, raw) in &top.0 {
+        if key == "mcpServers" {
+            placed = true;
+            // A list that held only our server goes with it.
+            if !(entries.is_empty() && removed) {
+                members.push(member(key, &servers_text));
+            }
+        } else {
+            members.push(member(key, raw.get()));
+        }
+    }
+    if !placed && !entries.is_empty() {
+        members.push(member("mcpServers", &servers_text));
+    }
+    Ok(Some(format!("{}\n", block('{', &members, '}', 0))))
+}
+
+fn text_of(path: &Path) -> Result<String, McliError> {
+    let bytes = read(path)?.unwrap_or_else(|| b"{}".to_vec());
+    String::from_utf8(bytes).map_err(|_| unusable(path, "not UTF-8".into()))
+}
+
+fn unusable(path: &Path, why: String) -> McliError {
+    failed(format!("{}: {why}; left untouched", path.display()))
+        .hint("repair the file, then run mcli bootstrap again")
+}
+
+fn server_entry(account: &Account) -> Value {
+    json!({
+        "type": "stdio",
+        "command": account.exe,
+        "args": ["mcp", "serve", "--home", account.home.root()],
+    })
+}
+
+/// The MCP registration to write; `None` if a server of theirs has our name.
+pub fn plan_mcp(account: &Account) -> Result<Option<Change>, McliError> {
+    let path = account.claude_json.clone();
+    let merged = merge_server(&text_of(&path)?, Some(&server_entry(account)))
+        .map_err(|e| unusable(&path, e.to_string()))?;
+    Ok(merged.map(|text| Change {
+        surface: Surface::ClaudeCodeMcp,
+        contents: text.into_bytes(),
+        path,
+        mode: 0o600,
+    }))
+}
+
+/// Remove our server from a file that has been edited since we wrote it.
+pub fn strip_mcp(path: &Path) -> Result<(), McliError> {
+    let merged = merge_server(&text_of(path)?, None).map_err(|e| unusable(path, e.to_string()))?;
+    match merged {
+        Some(text) => super::replace(path, text.as_bytes(), 0o600),
+        None => Ok(()),
+    }
+}
+
 fn merged(path: &Path, add: &[(&str, Value)]) -> Result<String, McliError> {
     let unusable = |why: String| {
         failed(format!("{}: {why}; left untouched", path.display()))
@@ -210,6 +320,17 @@ pub fn problem(account: &Account, fail_closed: bool) -> Result<Option<String>, M
                 path.display()
             )));
         }
+    }
+    let registered: Value = read(&account.claude_json)?
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    let entry = &registered["mcpServers"][SERVER];
+    // A server of theirs under our name is their choice, not a fault.
+    if entry.is_null() || (is_our_server(entry) && entry["command"] != json!(account.exe)) {
+        return Ok(Some(format!(
+            "the MCP server is missing or out of date in {}",
+            account.claude_json.display()
+        )));
     }
     Ok(None)
 }

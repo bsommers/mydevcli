@@ -1,9 +1,13 @@
 [workspace]
 resolver = "2"
-members = ["src/mcli-agent", "src/mcli-cli", "src/mcli-conformance", "src/mcli-contracts", "src/mcli-core", "src/mcli-domain", "src/mcli-mocks", "src/mcli-telemetry"]
+members = ["src/mcli-agent", "src/mcli-cli", "src/mcli-config", "src/mcli-conformance", "src/mcli-contracts", "src/mcli-core", "src/mcli-domain", "src/mcli-engine", "src/mcli-inject", "src/mcli-lineage", "src/mcli-mcp", "src/mcli-mocks", "src/mcli-ontology", "src/mcli-packs", "src/mcli-telemetry"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
+
+# It hashes file content on the hook path, and tests time that in dev builds.
+[profile.dev.package.sha1]
+opt-level = 3

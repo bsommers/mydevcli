@@ -1,11 +1,6 @@
 {
-  "type": "object",
-  "required": [
-    "table"
-  ],
-  "properties": {
-    "table": {
-      "type": "string"
-    }
+  "table": {
+    "required": true,
+    "pattern": "[A-Za-z_][A-Za-z0-9_]{0,62}"
   }
 }

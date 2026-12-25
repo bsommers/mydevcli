@@ -1,0 +1,61 @@
+{
+  "expect": "reference",
+  "document": {
+    "apiVersion": "mcli/v1",
+    "kind": "Pack",
+    "name": "org/appsec-controls",
+    "version": "1.2.0",
+    "class": "security",
+    "domains": [
+      "payments"
+    ],
+    "rules": [
+      {
+        "id": "sec/no-raw-sql",
+        "engine": "treesitter",
+        "language": "typescript",
+        "source": "rules/no-raw-sql.scm",
+        "remediation": "fixes/parameterize.yaml",
+        "severity": "high",
+        "default_mode": "shadow",
+        "bypassable": false,
+        "downgradable": false,
+        "on_unavailable": "fail_closed",
+        "escalate": false,
+        "triggers": [
+          "PreToolUse"
+        ],
+        "remediation_pattern": "db/parameterized-query",
+        "reference": "http://example.invalid/standard#s1"
+      }
+    ],
+    "patterns": [
+      {
+        "id": "payments/create-refund-handler",
+        "version": "2.1.0",
+        "params": "params.json",
+        "files": "template/",
+        "provides": [
+          "refund-handler"
+        ]
+      }
+    ],
+    "targeting": {
+      "languages": [
+        "typescript",
+        "go"
+      ],
+      "tags": [
+        "payments"
+      ]
+    },
+    "mcp_bindings": [
+      {
+        "server_id": "mcp-forge/threat-model-advisor",
+        "auto_attach_when": [
+          "api-route-created"
+        ]
+      }
+    ]
+  }
+}
