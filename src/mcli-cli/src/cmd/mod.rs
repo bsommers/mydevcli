@@ -96,6 +96,10 @@ pub enum Command {
         /// Accept a version lower than one already seen
         #[arg(long)]
         allow_downgrade: bool,
+        /// Move a pack's pin to the newest release its constraint allows
+        /// (every pack when no name is given)
+        #[arg(long, num_args = 0..=1)]
+        update: Option<Option<String>>,
         /// Print JSON
         #[arg(long)]
         json: bool,
@@ -209,8 +213,9 @@ impl Command {
             Command::Telemetry { action } => done(telemetry::run(env, action)?),
             Command::Sync {
                 allow_downgrade,
+                update,
                 json,
-            } => sync::sync(env, allow_downgrade, json),
+            } => sync::sync(env, allow_downgrade, update, json),
             Command::Lock { update, json } => sync::lock(env, update, json),
             Command::Pack { action } => pack::run(env, action),
             Command::Org { action } => org::run(env, action),

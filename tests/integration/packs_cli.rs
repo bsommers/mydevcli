@@ -194,6 +194,33 @@ fn init_and_lock_write_the_repository_lock_without_activating() {
 }
 
 #[test]
+fn sync_moves_an_exact_pin_only_with_update() {
+    let sandbox = Sandbox::new();
+    let dir = sandbox.dir.path().to_path_buf();
+    publish(&sandbox, "1.0.0");
+    let out = sandbox.mcli(&dir, &["sync", "--json"], b"");
+    assert_eq!(json(&out)["packs"][0]["version"], "1.0.0", "{}", text(&out));
+
+    // A newer release leaves an exact pin where it is.
+    publish(&sandbox, "1.1.0");
+    let out = sandbox.mcli(&dir, &["sync", "--json"], b"");
+    assert_eq!(json(&out)["packs"][0]["version"], "1.0.0", "{}", text(&out));
+
+    // An unknown name is refused before anything moves.
+    let out = sandbox.mcli(&dir, &["sync", "--update", "acme/none"], b"");
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let out = sandbox.mcli(&dir, &["sync", "--json"], b"");
+    assert_eq!(json(&out)["packs"][0]["version"], "1.0.0", "{}", text(&out));
+
+    // `--update` with no name moves every pack; a name moves just that one.
+    let out = sandbox.mcli(&dir, &["sync", "--update", "acme/appsec", "--json"], b"");
+    assert_eq!(json(&out)["packs"][0]["version"], "1.1.0", "{}", text(&out));
+    publish(&sandbox, "1.2.0");
+    let out = sandbox.mcli(&dir, &["sync", "--update", "--json"], b"");
+    assert_eq!(json(&out)["packs"][0]["version"], "1.2.0", "{}", text(&out));
+}
+
+#[test]
 fn sync_fails_loudly_and_refuses_a_downgrade() {
     let sandbox = Sandbox::new();
     let dir = sandbox.dir.path().to_path_buf();

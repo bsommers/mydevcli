@@ -3,15 +3,15 @@ status: COMPLETE (nothing in progress; waiting on the owner's next request)
 next: `git status -sb && scripts/verify.sh --quick`
 ---
 
-# Checkpoint (2026-12-23)
+# Checkpoint (2026-12-25)
 
 **Status:** COMPLETE. Nothing in progress.
 
 ## State
 
-- Branch `feat/mcp` is at `8fac0ea`, equal to `origin/feat/mcp`. Only `.claude/` is untracked;
+- Branch `feat/mcp` carries `mcli sync --update [PACK]` on top of `3dd2841`; PR to `main` opened. Only `.claude/` is untracked;
   never `git add` it. No pull requests. No background processes started by this session.
-- Full gate `scripts/verify.sh`: **101/101 PASS** (run locally, 2026-12-20).
+- Full gate `scripts/verify.sh`: **101/101 PASS** (run locally, 2026-12-25; the build box was unreachable).
 - Built this session, all pushed: ADR 0008 follow-ups; bypass reason kept in
   `<home>/bypass-reasons.jsonl` (0600, 500 chars, 1 MiB cap, never sent); lineage pruning
   (90 days default, `lineage.retention_days` in the local config only, org/repo layers refuse
@@ -81,7 +81,6 @@ Not rechecked against the latest code:
 - Not wired: per-workspace targeting, approved MCP server list in hook rules (no org config yet), shadow hits not
   recorded, one patch per response.
 - 06-TC-11 gate not in `validate-pack` (no golden-set format: needs a contract decision).
-- No `sync --update`, so exact pins in the home lock never move.
 - Tampering while the daemon runs only logs; the warning shows after restart.
 - BFO/CCO/PROV-O imports (14-TC-12); 14-TC-10 passes vacuously until a release tag exists.
 - No live Claude Code test; bootstrap never run on the real HOME.
