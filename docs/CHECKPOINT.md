@@ -9,7 +9,7 @@ next: `git status -sb && scripts/verify.sh --quick`
 
 ## State
 
-- Branch `feat/mcp` carries `mcli sync --update [PACK]` on top of `3dd2841`; PR to `main` opened. Only `.claude/` is untracked;
+- Branch `feat/mcp` carries `mcli sync --update [PACK]` on top of `3dd2841`; PR #1 to `main` merged 2026-12-26. Only `.claude/` is untracked;
   never `git add` it. No pull requests. No background processes started by this session.
 - Full gate `scripts/verify.sh`: **101/101 PASS** (run locally, 2026-12-25; the build box was unreachable).
 - Built this session, all pushed: ADR 0008 follow-ups; bypass reason kept in
@@ -38,6 +38,9 @@ None outstanding. All earlier commit/push approvals are used up.
 - Repo is public: no build-box name or local paths in files.
 
 ## Open limits
+
+CI: the macOS job of `verify` fails (org system file check, telemetry and other tests); README says
+verified on Linux only. Linux and `dependencies` pass. Fixing macOS needs a macOS machine.
 
 Daemon socket and `org-state.json` are user-owned; a duplicate required pattern id makes
 injection ambiguous; the MCP rule view has no org layer; built-in check ids are overridable by
