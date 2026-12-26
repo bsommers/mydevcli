@@ -5,6 +5,7 @@ use std::process::Command;
 
 use mcli_agent::{client, fallback};
 use mcli_core::{Env, McliError};
+use mcli_packs::{SystemOrg, SYSTEM_FILE};
 use serde_json::{json, Value};
 
 use crate::install::git::{self, quote};
@@ -32,6 +33,7 @@ pub fn run(env: &dyn Env, as_json: bool) -> Result<(String, bool), McliError> {
         git_surface(&account),
         claude(&account, fail_closed),
         repository(&account, &cwd),
+        organisation(&account),
     ];
     let passed = checks.iter().all(|c| c.result.is_ok());
     if as_json {
@@ -63,6 +65,64 @@ fn daemon(account: &Account) -> Check {
     Check {
         name: "daemon",
         result,
+    }
+}
+
+/// Whether what the system file asks for is in force.
+fn organisation(account: &Account) -> Check {
+    let result = match SystemOrg::load() {
+        Ok(None) => Ok(format!(
+            "no system file ({SYSTEM_FILE}): no organisation layer"
+        )),
+        Err(e) => Err((
+            e.to_string(),
+            "sudo mcli org trust --file <org.yaml>".to_string(),
+        )),
+        Ok(Some(system)) => match client::config(&account.home, "GET", "/v1/config", b"") {
+            Ok(config) => organisation_health(&config["org"], system.name(), system.required()),
+            Err(e) => Err((e.to_string(), "mcli agent start".to_string())),
+        },
+    };
+    Check {
+        name: "organisation",
+        result,
+    }
+}
+
+/// `org` of `GET /v1/config`, which is absent when nothing is in force.
+fn organisation_health(
+    org: &Value,
+    name: &str,
+    required: bool,
+) -> Result<String, (String, String)> {
+    let fix = || "mcli sync, then mcli org status".to_string();
+    if org.is_null() {
+        return match required {
+            true => Err((format!("{name} is required and not in force"), fix())),
+            false => Ok(format!("optional bundle {name} is not installed")),
+        };
+    }
+    let missing: Vec<&str> = org["missing_packs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let clean = |text: &str| text.replace(char::is_control, "?");
+    if let Some(why) = org["error"].as_str() {
+        return Err((clean(why), fix()));
+    }
+    if !missing.is_empty() {
+        let missing = clean(&missing.join(", "));
+        return Err((format!("required packs not installed: {missing}"), fix()));
+    }
+    let bundle = &org["bundle"];
+    match (org["state"].as_str(), bundle["version"].as_str()) {
+        (Some("ok"), Some(version)) => Ok(clean(&format!(
+            "{name}@{version}, sequence {}",
+            bundle["sequence"]
+        ))),
+        _ => Err((format!("{name} is not in force"), fix())),
     }
 }
 
@@ -243,4 +303,27 @@ fn repository_result(account: &Account, cwd: &Path) -> Result<String, (String, S
             fix.join(" && ")
         ),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn organisation_health_names_what_is_wrong() {
+        let health = |org, required| organisation_health(&org, "org/config", required);
+        assert!(health(Value::Null, false).is_ok());
+        assert!(health(Value::Null, true).is_err());
+        let ok = json!({"state": "ok", "error": null, "missing_packs": [],
+            "bundle": {"version": "1.0.0", "sequence": 3}});
+        assert_eq!(health(ok, true).unwrap(), "org/config@1.0.0, sequence 3");
+        let strict = json!({"state": "strict", "error": "expired"});
+        assert_eq!(health(strict, false).unwrap_err().0, "expired");
+        let missing = json!({"state": "ok", "missing_packs": ["org-security"]});
+        let (why, fix) = health(missing, true).unwrap_err();
+        assert!(
+            why.contains("org-security") && fix.contains("mcli "),
+            "{why}"
+        );
+    }
 }

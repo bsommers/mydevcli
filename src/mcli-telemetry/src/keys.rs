@@ -104,6 +104,12 @@ impl Keys {
         Self::load(path)?.ok_or_else(|| failed(path, "vanished"))
     }
 
+    /// The entity id of a file version: a keyed hash of its git blob id.
+    pub fn file_iri(&self, blob_id: &str) -> String {
+        let id = blob_id.to_ascii_lowercase();
+        format!("urn:mcli:file:{}", self.hash("file", id.as_bytes()))
+    }
+
     /// HMAC-SHA256 under the local key, separated by `label`.
     pub(crate) fn hash(&self, label: &str, data: &[u8]) -> String {
         let mut context = hmac::Context::with_key(&self.id);

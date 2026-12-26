@@ -10,13 +10,13 @@
 use std::collections::{BTreeSet, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use mcli_contracts::{
     Finding as Report, HealthReport, HealthStatus, HookEvalRequest, HookEvalResponse,
-    OnUnavailable, Severity,
+    OnUnavailable, Severity, Trigger,
 };
 use mcli_core::{Clock, Decision, Mode, SystemClock};
 
@@ -189,7 +189,7 @@ enum Outcome {
 
 pub struct EvaluatorHost {
     evaluators: Vec<Slot>,
-    snapshot: Arc<PolicySnapshot>,
+    snapshot: RwLock<Arc<PolicySnapshot>>,
     limits: HostLimits,
     pool: Arc<Pool>,
     since: String,
@@ -217,7 +217,7 @@ impl EvaluatorHost {
                     probe: Arc::default(),
                 })
                 .collect(),
-            snapshot,
+            snapshot: RwLock::new(snapshot),
             limits,
             pool: Arc::new(Pool {
                 usage: Mutex::new(usage),
@@ -233,8 +233,16 @@ impl EvaluatorHost {
     }
 
     /// The rules in force.
-    pub fn snapshot(&self) -> &PolicySnapshot {
-        &self.snapshot
+    pub fn snapshot(&self) -> Arc<PolicySnapshot> {
+        Arc::clone(&self.snapshot.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Swaps in new rules. A request already running keeps the ones it started with.
+    pub fn replace_snapshot(&self, snapshot: Arc<PolicySnapshot>) {
+        *self
+            .snapshot
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = snapshot;
     }
 
     /// Blocks for at most the deadline; async callers use a blocking thread.
@@ -245,8 +253,19 @@ impl EvaluatorHost {
 
     /// As `evaluate`, against a deadline the caller started earlier.
     pub fn evaluate_by(&self, req: HookEvalRequest, deadline: Instant) -> HookEvalResponse {
+        self.evaluate_on(req, self.snapshot(), deadline)
+    }
+
+    /// As `evaluate_by`, against rules made for this one request.
+    pub fn evaluate_on(
+        &self,
+        req: HookEvalRequest,
+        snapshot: Arc<PolicySnapshot>,
+        deadline: Instant,
+    ) -> HookEvalResponse {
         let request_id = req.request_id.clone();
-        let outcomes = self.run(Arc::new(req), deadline);
+        let trigger = req.trigger;
+        let outcomes = self.run(Arc::new(req), &snapshot, deadline);
 
         let mut findings = Vec::new();
         let mut degraded = BTreeSet::new();
@@ -262,32 +281,37 @@ impl EvaluatorHost {
             counter.fetch_add(1, Ordering::Relaxed);
             // The error text may quote the request, so only the id is logged.
             tracing::warn!(evaluator = %slot.id, "evaluator unavailable");
-            self.fall_back(&slot.id, &mut findings);
+            fall_back(&snapshot, trigger, &slot.id, &mut findings);
             degraded.insert(slot.id.clone());
         }
 
         // A rule whose evaluator was never registered is unavailable too (G6).
         let known: HashSet<&str> = self.evaluators.iter().map(|s| s.id.as_str()).collect();
-        let missing: BTreeSet<&str> = self
-            .snapshot
+        let missing: BTreeSet<&str> = snapshot
             .rules
             .values()
-            .filter(|r| r.mode != Mode::Off && !known.contains(r.evaluator.as_str()))
+            .filter(|r| r.mode != Mode::Off && r.runs_on(trigger))
+            .filter(|r| !known.contains(r.evaluator.as_str()))
             .map(|r| r.evaluator.as_str())
             .collect();
         for id in missing {
-            self.fall_back(id, &mut findings);
+            fall_back(&snapshot, trigger, id, &mut findings);
             degraded.insert(id.to_owned());
         }
 
-        let mut response = crate::combine::combine(&findings, &self.snapshot);
+        let mut response = crate::combine::combine(&findings, &snapshot);
         response.request_id = request_id;
         response.degraded = degraded.into_iter().collect();
         response
     }
 
     /// One outcome per evaluator, in registration order.
-    fn run(&self, req: Arc<HookEvalRequest>, deadline: Instant) -> Vec<Outcome> {
+    fn run(
+        &self,
+        req: Arc<HookEvalRequest>,
+        snapshot: &Arc<PolicySnapshot>,
+        deadline: Instant,
+    ) -> Vec<Outcome> {
         let count = self.evaluators.len();
         let cap = (self.limits.workers / count.max(1)).max(1);
         let (sender, results) = mpsc::channel();
@@ -333,7 +357,7 @@ impl EvaluatorHost {
                 drop(usage);
                 for permit in starting {
                     let index = permit.index;
-                    if !self.spawn(permit, &req, deadline, sender.clone()) {
+                    if !self.spawn(permit, &req, snapshot, deadline, sender.clone()) {
                         outcomes[index] = Some(Outcome::Failed);
                     }
                 }
@@ -370,6 +394,7 @@ impl EvaluatorHost {
         &self,
         permit: Permit,
         req: &Arc<HookEvalRequest>,
+        snapshot: &Arc<PolicySnapshot>,
         deadline: Instant,
         sender: mpsc::Sender<(usize, Instant, Outcome)>,
     ) -> bool {
@@ -377,7 +402,7 @@ impl EvaluatorHost {
         let req = Arc::clone(req);
         let ctx = EvalContext {
             deadline,
-            snapshot: Arc::clone(&self.snapshot),
+            snapshot: Arc::clone(snapshot),
         };
         thread::Builder::new()
             .name("mcli-eval".into())
@@ -392,36 +417,6 @@ impl EvaluatorHost {
                 drop(permit);
             })
             .is_ok()
-    }
-
-    /// The findings that stand in for an evaluator that gave no answer.
-    fn fall_back(&self, evaluator: &str, findings: &mut Vec<Finding>) {
-        for (rule_id, rule) in &self.snapshot.rules {
-            if rule.evaluator != evaluator || rule.mode == Mode::Off {
-                continue;
-            }
-            let (verdict, severity, what) = match rule.on_unavailable {
-                OnUnavailable::Skip => continue,
-                OnUnavailable::Warn => (Decision::Allow, Severity::Medium, "was not checked"),
-                // No cache exists yet, so there is nothing cached to use.
-                OnUnavailable::UseCached | OnUnavailable::FailClosed => {
-                    (Decision::Deny, Severity::High, "could not be checked")
-                }
-            };
-            findings.push(Finding {
-                report: Report {
-                    rule_id: rule_id.clone(),
-                    severity,
-                    message: format!("rule {what}: evaluator `{evaluator}` is unavailable"),
-                    path: None,
-                    line: None,
-                    concepts: Vec::new(),
-                },
-                verdict,
-                patch: None,
-                escalation: None,
-            });
-        }
     }
 
     /// One report per evaluator, then one for the host itself.
@@ -507,6 +502,41 @@ impl EvaluatorHost {
             counters: Default::default(),
             detail: Default::default(),
         }
+    }
+}
+
+/// The findings that stand in for an evaluator that gave no answer.
+fn fall_back(
+    snapshot: &PolicySnapshot,
+    trigger: Trigger,
+    evaluator: &str,
+    findings: &mut Vec<Finding>,
+) {
+    for (rule_id, rule) in &snapshot.rules {
+        if rule.evaluator != evaluator || rule.mode == Mode::Off || !rule.runs_on(trigger) {
+            continue;
+        }
+        let (verdict, severity, what) = match rule.on_unavailable {
+            OnUnavailable::Skip => continue,
+            OnUnavailable::Warn => (Decision::Allow, Severity::Medium, "was not checked"),
+            // No cache exists yet, so there is nothing cached to use.
+            OnUnavailable::UseCached | OnUnavailable::FailClosed => {
+                (Decision::Deny, Severity::High, "could not be checked")
+            }
+        };
+        findings.push(Finding {
+            report: Report {
+                rule_id: rule_id.clone(),
+                severity,
+                message: format!("rule {what}: evaluator `{evaluator}` is unavailable"),
+                path: None,
+                line: None,
+                concepts: Vec::new(),
+            },
+            verdict,
+            patch: None,
+            escalation: None,
+        });
     }
 }
 

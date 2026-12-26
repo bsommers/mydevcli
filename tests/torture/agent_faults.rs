@@ -127,6 +127,7 @@ fn rule(evaluator: &str, mode: Mode, on_unavailable: OnUnavailable) -> RulePolic
         on_unavailable,
         remediation_pattern: None,
         concepts: Vec::new(),
+        ..RulePolicy::default()
     }
 }
 
@@ -138,6 +139,7 @@ fn snapshot(rules: &[(&str, RulePolicy)]) -> Arc<PolicySnapshot> {
             .iter()
             .map(|(id, r)| (id.to_string(), r.clone()))
             .collect(),
+        approved_mcp_servers: None,
     })
 }
 
@@ -451,4 +453,27 @@ fn the_same_request_twice_gives_identical_bytes() {
         let twice = serde_json::to_vec(&host.evaluate(request(content))).unwrap();
         assert_eq!(once, twice, "{content}");
     }
+}
+
+// Plan 06: a rule that does not run on a hook cannot fail it.
+#[test]
+fn an_unavailable_rule_only_counts_on_its_triggers() {
+    let pre_push = RulePolicy {
+        triggers: vec![mcli_contracts::Trigger::PrePush],
+        ..rule("absent", Mode::Enforce, OnUnavailable::FailClosed)
+    };
+    let host = EvaluatorHost::new(
+        Vec::new(),
+        snapshot(&[("r", pre_push)]),
+        HostLimits::default(),
+    );
+    let mut req = request("x");
+    req.trigger = mcli_contracts::Trigger::PreToolUse;
+    let response = host.evaluate(req);
+    assert_eq!(response.decision, Decision::Allow);
+    assert!(response.degraded.is_empty());
+
+    let mut req = request("x");
+    req.trigger = mcli_contracts::Trigger::PrePush;
+    assert_eq!(host.evaluate(req).decision, Decision::Deny);
 }

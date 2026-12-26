@@ -1,0 +1,7 @@
+{
+  "expect": "state",
+  "document": {
+    "state": "degraded",
+    "servers": []
+  }
+}

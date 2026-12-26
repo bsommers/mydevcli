@@ -45,18 +45,92 @@ path = "../../tests/perf/hook_latency.rs"
 name = "telemetry_cli"
 path = "../../tests/system/telemetry_cli.rs"
 
+[[test]]
+name = "ontology_cli"
+path = "../../tests/integration/ontology_cli.rs"
+
+[[test]]
+name = "ontology_config"
+path = "../../tests/security/ontology_config.rs"
+
+[[test]]
+name = "packs_cli"
+path = "../../tests/integration/packs_cli.rs"
+
+[[test]]
+name = "org_cli"
+path = "../../tests/integration/org_cli.rs"
+
+[[test]]
+name = "patch_apply"
+path = "../../tests/security/patch_apply.rs"
+
+[[test]]
+name = "inject_cli"
+path = "../../tests/system/inject_cli.rs"
+
+[[test]]
+name = "lineage_golden"
+path = "../../tests/system/lineage_golden.rs"
+
+[[test]]
+name = "bypass_log"
+path = "../../tests/system/bypass_log.rs"
+
+[[test]]
+name = "lineage_rewrite"
+path = "../../tests/integration/lineage_rewrite.rs"
+
+[[test]]
+name = "mcp_cli"
+path = "../../tests/system/mcp_cli.rs"
+
+[[test]]
+name = "mcp_done"
+path = "../../tests/system/mcp_done.rs"
+
+[[test]]
+name = "mcp_latency"
+path = "../../tests/perf/mcp_latency.rs"
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+mcli-config = { path = "../mcli-config" }
 mcli-contracts = { path = "../mcli-contracts" }
 mcli-agent = { path = "../mcli-agent" }
 mcli-core = { path = "../mcli-core" }
 mcli-domain = { path = "../mcli-domain" }
+mcli-engine = { path = "../mcli-engine" }
+mcli-inject = { path = "../mcli-inject" }
+mcli-lineage = { path = "../mcli-lineage" }
+mcli-mcp = { path = "../mcli-mcp" }
+mcli-packs = { path = "../mcli-packs" }
+reqwest = { version = "0.13", default-features = false }
+rustix = { version = "1", features = ["fs", "process"] }
+semver = "1"
+mcli-ontology = { path = "../mcli-ontology" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+serde_norway = "0.9"
 sha2 = "0.11"
 mcli-telemetry = { path = "../mcli-telemetry" }
+tokio = { version = "1", features = ["process", "rt", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 tempfile = "3"
+tokio = { version = "1", features = ["macros", "net", "process", "rt-multi-thread"] }
+
+[[test]]
+name = "inject_policy"
+path = "../../tests/security/inject_policy.rs"
+
+[[test]]
+name = "inject_workspace"
+path = "../../tests/security/inject_workspace.rs"
+
+[[test]]
+name = "config_cli"
+path = "../../tests/system/config_cli.rs"

@@ -1,0 +1,77 @@
+[package]
+name = "mcli-packs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+flate2 = "1"
+mcli-contracts = { path = "../mcli-contracts" }
+mcli-core = { path = "../mcli-core" }
+mcli-domain = { path = "../mcli-domain" }
+ring = "0.17"
+rustix = { version = "1", features = ["fs", "process"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+sha2 = "0.11"
+tar = { version = "0.4", default-features = false }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "org_sync"
+path = "../../tests/security/org_sync.rs"
+
+[[test]]
+name = "org_system_file"
+path = "../../tests/security/org_system_file.rs"
+
+[[test]]
+name = "org_trust"
+path = "../../tests/security/org_trust.rs"
+
+[[test]]
+name = "packs_org"
+path = "../../tests/security/packs_org.rs"
+
+[[test]]
+name = "packs_prov"
+path = "../../tests/security/packs_prov.rs"
+
+[[test]]
+name = "packs_compose"
+path = "../../tests/unit/packs_compose.rs"
+
+[[test]]
+name = "packs_weaken"
+path = "../../tests/security/packs_weaken.rs"
+
+[[test]]
+name = "packs_verify"
+path = "../../tests/security/packs_verify.rs"
+
+[[test]]
+name = "packs_archive"
+path = "../../tests/security/packs_archive.rs"
+
+[[test]]
+name = "packs_downgrade"
+path = "../../tests/security/packs_downgrade.rs"
+
+[[test]]
+name = "packs_resolve"
+path = "../../tests/integration/packs_resolve.rs"
+
+[[test]]
+name = "packs_activation"
+path = "../../tests/torture/packs_activation.rs"
+
+[[test]]
+name = "packs_sync"
+path = "../../tests/stress/packs_sync.rs"

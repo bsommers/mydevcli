@@ -23,7 +23,8 @@ pub struct AdapterOutput {
 
 pub trait AssistantAdapter {
     fn parse(&self, stdin: &[u8]) -> Result<HookEvalRequest, AdapterError>;
-    fn render(&self, response: &HookEvalResponse) -> AdapterOutput;
+    /// `note` says what became of a saved patch; it precedes the diff.
+    fn render(&self, response: &HookEvalResponse, note: Option<&str>) -> AdapterOutput;
 }
 
 pub struct Registration {
@@ -40,7 +41,7 @@ pub const REGISTRY: &[Registration] = &[Registration {
 
 /// The findings, gaps and patch, one item to a line. Control characters are
 /// dropped: rule text and paths reach a terminal.
-pub(crate) fn describe(response: &HookEvalResponse) -> String {
+pub(crate) fn describe(response: &HookEvalResponse, note: Option<&str>) -> String {
     let mut out = String::new();
     for f in &response.findings {
         let _ = write!(out, "{}: {}", clean(&f.rule_id), clean(&f.message));
@@ -56,7 +57,16 @@ pub(crate) fn describe(response: &HookEvalResponse) -> String {
     let gaps: Vec<String> = response
         .degraded
         .iter()
-        .filter(|d| *d != "agent")
+        .filter(|d| {
+            ![
+                "agent",
+                "bypassed",
+                "local-config",
+                "org-config",
+                "repo-config",
+            ]
+            .contains(&d.as_str())
+        })
         .map(|d| clean(d))
         .collect();
     if !gaps.is_empty() {
@@ -66,7 +76,30 @@ pub(crate) fn describe(response: &HookEvalResponse) -> String {
             gaps.join(", ")
         );
     }
+    for (mark, line) in [
+        (
+            "bypassed",
+            "MCLI_BYPASS_REASON: bypassable rules only recorded",
+        ),
+        (
+            "local-config",
+            "config.yaml is not usable; the last good one applies",
+        ),
+        ("repo-config", ".mcli.yaml is not usable and was ignored"),
+        (
+            "org-config",
+            "the organisation configuration is not fully in place; see `mcli org status`",
+        ),
+    ] {
+        if response.degraded.iter().any(|d| d == mark) {
+            let _ = writeln!(out, "{line}");
+        }
+    }
     if let Some(patch) = &response.patch {
+        // Before the diff, which may be long enough to be cut off.
+        if let Some(note) = note {
+            let _ = writeln!(out, "{}", clean(note));
+        }
         out.push_str("suggested patch (not applied):\n");
         for line in patch.unified_diff.lines() {
             let _ = writeln!(out, "{}", clean(line));

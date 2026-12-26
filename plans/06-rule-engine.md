@@ -66,3 +66,23 @@ Verify: `scripts/verify.sh`.
 ## Done when
 The golden path returns the expected patch, the patched file is clean, and a hostile Wasm
 module cannot affect the daemon.
+
+## As built (2026-12-13)
+
+- Crate `mcli-engine`: evaluators `treesitter`, `wasm` and `guard`, `validate(&snapshot)`
+  (also precompiles), `patch::apply`, and a golden-set runner. The daemon registers all of them.
+- Wasm ABI as implemented: the module exports `memory` and `evaluate(ptr: i32, len: i32) -> i64`
+  and imports nothing. The host grows the memory, writes the JSON input into the new pages and
+  passes its address and length. The result is `(ptr << 32) | len` of `{"findings": [...]}`,
+  each with optional `message` and `line`. Limits: 4 MiB module, 32 MiB memory, 20 million fuel,
+  1 MiB output, 1000 findings.
+- The built-in secret-file and MCP-server guards ship in `shadow`.
+- TC-11 release p95 was 8.6 ms (limit 10).
+
+Not done:
+- Task 6: the latency gate is not in `mcli-conformance validate-pack`. Packs define no
+  golden-set format, so it needs a contract decision.
+- No approved-MCP-server list: there is no org configuration to fill it from.
+- Shadow findings are dropped by `combine`, so there is no data to promote a rule.
+- One patch per response, also when a request covers several files.
+- No Python parameterization and no `.js`.

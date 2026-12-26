@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use support::{chmod, snapshot, text, write, Sandbox, MCLI};
 
+const CLAUDE_JSON: &str = "{\n  \"token\": \"sk-do-not-copy-me\"\n}\n";
+
 fn account() -> Sandbox {
     let sandbox = Sandbox::new();
     write(
@@ -14,6 +16,7 @@ fn account() -> Sandbox {
         "{\"a\": 1}\n",
     );
     write(&sandbox.home().join(".gitconfig"), "[user]\n\tname = me\n");
+    write(&sandbox.home().join(".claude.json"), CLAUDE_JSON);
     sandbox
 }
 
@@ -82,6 +85,10 @@ fn a_kill_at_any_moment_can_be_completed_and_undone() {
             .unwrap()
             .replace(sandbox.mcli_home().to_str().unwrap(), "M");
         assert_eq!(settings, installed, "step {step}");
+        let copied = snapshot(&sandbox.mcli_home())
+            .values()
+            .any(|(bytes, _)| String::from_utf8_lossy(bytes).contains("sk-do-not-copy-me"));
+        assert!(!copied, "step {step}");
         let out = run(&sandbox, "uninstall");
         assert!(out.status.success(), "step {step}: {}", text(&out));
         assert_eq!(snapshot(&sandbox.home()), before, "step {step}");

@@ -20,7 +20,8 @@ pub trait AssistantAdapter {           // one per assistant; translates its nati
 }
 ```
 State written by bootstrap: `~/.mcli/install.json` listing every file changed, its prior
-content hash and a backup, and the previous `core.hooksPath`.
+content hash and a backup, and the previous `core.hooksPath`. The Claude Code user config, which
+can hold secrets, is never backed up; uninstall removes only our entry.
 
 `~/.mcli/policy-fallback.json` (written by the daemon, read by the shim when the daemon is
 unreachable): per workspace class, `warn` or `fail_closed`.

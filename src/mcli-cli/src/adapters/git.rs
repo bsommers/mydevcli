@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
+use mcli_agent::lineage::{CommitFile, MAX_COMMIT_FILES};
 use mcli_contracts::{FileStatus, StagedFile};
 
 use super::AdapterError;
@@ -11,6 +12,7 @@ use super::AdapterError;
 /// The schema's limit; a longer path would get the whole request refused.
 const MAX_PATH: usize = 1024;
 const SYMLINK: &str = "120000";
+const SUBMODULE: &str = "160000";
 
 #[derive(Default)]
 pub struct Changes {
@@ -97,9 +99,19 @@ pub fn pushed(root: &Path, remote: &str, refs: &str) -> Result<Changes, AdapterE
     Ok(changes)
 }
 
+/// One line of `--raw -z`.
+struct Record<'a> {
+    mode: String,
+    old: String,
+    new: String,
+    status: u8,
+    path: &'a [u8],
+}
+
 /// Parse `--raw -z`: `:<mode> <mode> <sha> <sha> <status>` then one path, or two
 /// for a rename.
-fn collect(raw: &[u8], seen: &mut BTreeSet<(String, String, bool)>, changes: &mut Changes) {
+fn records(raw: &[u8]) -> Vec<Record<'_>> {
+    let mut records = Vec::new();
     let mut fields = raw.split(|b| *b == 0);
     while let Some(field) = fields.next() {
         let field = String::from_utf8_lossy(field);
@@ -114,18 +126,31 @@ fn collect(raw: &[u8], seen: &mut BTreeSet<(String, String, bool)>, changes: &mu
         if status.starts_with(['R', 'C']) {
             path = fields.next().unwrap_or_default();
         }
-        let (status, sha) = match status.as_bytes().first() {
-            Some(b'A' | b'C') => (FileStatus::Added, new),
-            Some(b'D') => (FileStatus::Deleted, old),
-            Some(b'R') => (FileStatus::Renamed, new),
-            _ => (FileStatus::Modified, new),
+        records.push(Record {
+            mode: mode.to_string(),
+            old: old.to_string(),
+            new: new.to_string(),
+            status: status.bytes().next().unwrap_or_default(),
+            path,
+        });
+    }
+    records
+}
+
+fn collect(raw: &[u8], seen: &mut BTreeSet<(String, String, bool)>, changes: &mut Changes) {
+    for record in records(raw) {
+        let (status, sha) = match record.status {
+            b'A' | b'C' => (FileStatus::Added, &record.new),
+            b'D' => (FileStatus::Deleted, &record.old),
+            b'R' => (FileStatus::Renamed, &record.new),
+            _ => (FileStatus::Modified, &record.new),
         };
-        let path = match std::str::from_utf8(path) {
+        let path = match std::str::from_utf8(record.path) {
             Ok(path) if !path.is_empty() && path.chars().count() <= MAX_PATH => path,
             _ => {
                 changes
                     .unsendable
-                    .push(String::from_utf8_lossy(path).into_owned());
+                    .push(String::from_utf8_lossy(record.path).into_owned());
                 continue;
             }
         };
@@ -134,7 +159,7 @@ fn collect(raw: &[u8], seen: &mut BTreeSet<(String, String, bool)>, changes: &mu
         if !seen.insert((path.to_string(), sha.to_string(), removed)) {
             continue;
         }
-        if mode == SYMLINK {
+        if record.mode == SYMLINK {
             changes.symlinks.insert(path.to_string());
         }
         changes.staged.push(StagedFile {
@@ -143,4 +168,66 @@ fn collect(raw: &[u8], seen: &mut BTreeSet<(String, String, bool)>, changes: &mu
             blob_sha: sha.to_string(),
         });
     }
+}
+
+/// The files a commit left behind, against its first parent.
+pub struct Commit {
+    pub id: String,
+    pub files: Vec<CommitFile>,
+    /// Files that could not be named.
+    pub skipped: u64,
+}
+
+/// What `HEAD` added or changed.
+pub fn committed(root: &Path) -> Result<Commit, AdapterError> {
+    let id = git(root, &["rev-parse", "--verify", "HEAD^{commit}"])?;
+    let id = String::from_utf8_lossy(&id).trim().to_string();
+    let files = changed(root, &id)?;
+    let (mut kept, mut skipped) = (Vec::new(), 0);
+    for file in files {
+        match file {
+            Some(file) if kept.len() < MAX_COMMIT_FILES => kept.push(file),
+            _ => skipped += 1,
+        }
+    }
+    Ok(Commit {
+        id,
+        files: kept,
+        skipped,
+    })
+}
+
+/// The files `commit` added or changed; `None` for one whose path cannot be
+/// carried. Deletions and submodules leave no file.
+pub fn changed(root: &Path, commit: &str) -> Result<Vec<Option<CommitFile>>, AdapterError> {
+    let raw = git(
+        root,
+        &[
+            "log",
+            "-1",
+            "--raw",
+            "-z",
+            "--no-abbrev",
+            "-M",
+            "--root",
+            "--format=",
+            "--no-show-signature",
+            "--diff-merges=first-parent",
+            commit,
+            "--",
+        ],
+    )?;
+    Ok(records(&raw)
+        .into_iter()
+        .filter(|r| r.status != b'D' && r.mode != SUBMODULE)
+        .map(|r| {
+            let path = std::str::from_utf8(r.path).ok()?;
+            let known = !r.old.bytes().all(|b| b == b'0');
+            Some(CommitFile {
+                path: path.to_string(),
+                from: (known && r.old != r.new).then_some(r.old),
+                blob: r.new,
+            })
+        })
+        .collect())
 }

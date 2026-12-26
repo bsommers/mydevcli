@@ -6,14 +6,20 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 hyper = { version = "1", default-features = false, features = ["server", "http1"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"] }
+mcli-config = { path = "../mcli-config" }
 mcli-contracts = { path = "../mcli-contracts" }
 mcli-core = { path = "../mcli-core" }
 mcli-domain = { path = "../mcli-domain" }
+mcli-engine = { path = "../mcli-engine" }
+mcli-inject = { path = "../mcli-inject" }
+mcli-lineage = { path = "../mcli-lineage" }
+mcli-packs = { path = "../mcli-packs" }
 mcli-telemetry = { path = "../mcli-telemetry" }
 rustix = { version = "1", features = ["fs", "process"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util"] }
@@ -41,3 +47,43 @@ path = "../../tests/torture/telemetry_hooks.rs"
 [[test]]
 name = "telemetry_latency"
 path = "../../tests/perf/telemetry_latency.rs"
+
+[[test]]
+name = "lineage_events"
+path = "../../tests/integration/lineage_events.rs"
+
+[[test]]
+name = "lineage_prune"
+path = "../../tests/integration/lineage_prune.rs"
+
+[[test]]
+name = "lineage_unavailable"
+path = "../../tests/torture/lineage_unavailable.rs"
+
+[[test]]
+name = "config_reload"
+path = "../../tests/integration/config_reload.rs"
+
+[[test]]
+name = "config_bypass"
+path = "../../tests/security/config_bypass.rs"
+
+[[test]]
+name = "config_swap"
+path = "../../tests/stress/config_swap.rs"
+
+[[test]]
+name = "lineage_injection_forgery"
+path = "../../tests/security/lineage_injection_forgery.rs"
+
+[[test]]
+name = "agent_org"
+path = "../../tests/security/agent_org.rs"
+
+[[test]]
+name = "org_faults"
+path = "../../tests/torture/org_faults.rs"
+
+[[test]]
+name = "org_reload"
+path = "../../tests/stress/org_reload.rs"

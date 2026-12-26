@@ -111,6 +111,7 @@
     {"kind": "event_type", "name": "config.rejected", "concepts": ["dev:configuration-change"]},
     {"kind": "event_type", "name": "capability.changed", "concepts": ["dev:capability-change"]},
     {"kind": "event_type", "name": "mcp.tool_invoked", "concepts": ["dev:tool-invocation"]},
+    {"kind": "event_type", "name": "mcp.tool_withheld", "concepts": ["dev:tool-invocation"]},
     {"kind": "event_type", "name": "verb.ran", "concepts": ["dev:verb-run"]},
     {"kind": "event_type", "name": "agent.action", "concepts": ["dev:agent-action"]},
     {"kind": "event_type", "name": "pack.built", "concepts": ["dev:pack-build"]},

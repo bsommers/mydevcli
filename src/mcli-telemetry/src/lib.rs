@@ -10,21 +10,50 @@ mod ship;
 mod wal;
 
 use mcli_contracts::{HealthReport, TelemetryEnvelope};
+use mcli_core::{McliError, McliHome};
+use sha1::{Digest, Sha1};
 
 pub use config::Config;
 pub use keys::Keys;
 pub use otlp::OtlpExporter;
 pub use recorder::{Options, Recorder};
-pub use scrub::{scrub, RawEvent};
+pub use scrub::{scrub, FileRef, RawEvent};
 pub use ship::{Shipper, Shipping};
 pub use wal::{after, last_seq, pending, stats, Stats, DEFAULT_CAP_BYTES};
 
-/// SHA-256, for [`RawEvent::content_digests`].
-pub fn digest(data: &[u8]) -> [u8; 32] {
-    ring::digest::digest(&ring::digest::SHA256, data)
-        .as_ref()
-        .try_into()
-        .expect("SHA-256 is 32 bytes")
+/// The git blob id of `content`, in git's default SHA-1 object format. It is
+/// the identity of a file version (plan 13).
+pub fn blob_id(content: &[u8]) -> String {
+    // SHA-1 because git names content with it; nothing is secured by it.
+    let mut hash = Sha1::new();
+    hash.update(format!("blob {}\0", content.len()).as_bytes());
+    hash.update(content);
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The key that file ids are made with, if this machine has recorded anything.
+pub fn local_keys(home: &McliHome) -> Result<Option<Keys>, McliError> {
+    Keys::load(&wal::key_path(home))
+}
+
+/// What of an event stays on this machine, by entity id.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct LocalFacts {
+    /// Entity and the path it had.
+    pub paths: Vec<(String, String)>,
+    /// Entity and the commit that holds it.
+    pub commits: Vec<(String, String)>,
+}
+
+/// Takes each envelope as it is scrubbed, for the lineage store (plan 13).
+/// Neither call may block: [`Tap::lost`] is made on the hook path.
+pub trait Tap: Send + Sync {
+    fn record(&self, envelope: &TelemetryEnvelope, local: LocalFacts);
+    /// Events that never got as far as an envelope.
+    fn lost(&self, n: u64);
+    /// Records are being lost.
+    fn losing(&self) -> bool;
+    fn health(&self) -> HealthReport;
 }
 
 /// Where events go.
@@ -34,6 +63,14 @@ pub trait EventSink: Send + Sync {
     /// Events are being lost, so responses must say so (G6).
     fn losing(&self) -> bool;
     fn health(&self) -> HealthReport;
+    /// Lineage records are being lost.
+    fn lineage_losing(&self) -> bool {
+        false
+    }
+    /// Every component behind this sink.
+    fn reports(&self) -> Vec<HealthReport> {
+        vec![self.health()]
+    }
 }
 
 #[derive(Debug)]

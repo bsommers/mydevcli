@@ -15,6 +15,17 @@ fn contained(path: &str) -> bool {
 
 pub(crate) fn check(pack: &Value) -> Vec<Fault> {
     let mut faults = Vec::new();
+    // An org pack carries `org-config.yaml` and nothing that runs as a rule.
+    if pack["class"] == "org" {
+        for list in ["rules", "patterns"] {
+            if pack[list].as_array().is_some_and(|a| !a.is_empty()) {
+                faults.push(Fault::new(
+                    format!("/{list}"),
+                    format!("a pack of class org carries no {list}"),
+                ));
+            }
+        }
+    }
     for (list, path_keys) in [
         ("rules", &["source", "remediation"][..]),
         ("patterns", &["params", "files"][..]),

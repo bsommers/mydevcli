@@ -30,6 +30,7 @@ fn concept_tables_add_under_a_millisecond() {
                     on_unavailable: mcli_contracts::OnUnavailable::Skip,
                     remediation_pattern: None,
                     concepts: concepts.iter().map(|c| c.to_string()).collect(),
+                    ..RulePolicy::default()
                 };
                 (format!("r{i}"), rule)
             })

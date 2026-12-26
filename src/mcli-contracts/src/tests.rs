@@ -32,13 +32,17 @@ fn roundtrip(kind: Kind, bytes: &[u8]) -> Value {
         Kind::Manifest => go::<CapabilityManifest>(kind, bytes),
         Kind::Health => go::<HealthReport>(kind, bytes),
         Kind::Registry => go::<RegistryDocument>(kind, bytes),
+        Kind::OrgConfig => go::<OrgConfig>(kind, bytes),
+        Kind::OrgMcp => go::<OrgMcpResponse>(kind, bytes),
         Kind::RegistryIndex | Kind::Catalog | Kind::TokenRequest | Kind::Token => {
             parse(kind, bytes).unwrap()
         }
     }
 }
 
-const DOCUMENTS: [Kind; 10] = [
+const DOCUMENTS: [Kind; 12] = [
+    Kind::OrgConfig,
+    Kind::OrgMcp,
     Kind::HookRequest,
     Kind::HookResponse,
     Kind::InjectRequest,
@@ -355,4 +359,79 @@ fn mediation_requests_carry_concepts() {
         ..Default::default()
     };
     assert_eq!(request.concepts.len(), 1);
+}
+
+// ADR 0008
+#[test]
+fn an_unknown_pack_class_is_an_error_never_org() {
+    assert_eq!(
+        serde_json::from_str::<PackClass>("\"org\"").unwrap(),
+        PackClass::Org
+    );
+    for other in ["Org", "organisation", ""] {
+        assert!(serde_json::from_value::<PackClass>(other.into()).is_err());
+    }
+}
+
+#[test]
+fn an_org_pack_carries_no_rules_or_patterns() {
+    let pack = |body: &str| {
+        format!(
+            r#"{{"apiVersion":"mcli/v1","kind":"Pack","name":"a","version":"1.0.0",
+               "class":"org"{body}}}"#
+        )
+    };
+    parse(Kind::Pack, pack("").as_bytes()).unwrap();
+    for (body, field) in [
+        (
+            r#","rules":[{"id":"r","engine":"wasm","source":"r.wasm","severity":"low",
+                "default_mode":"warn","on_unavailable":"skip"}]"#,
+            "/rules",
+        ),
+        (
+            r#","patterns":[{"id":"p","version":"1.0.0","files":"t/"}]"#,
+            "/patterns",
+        ),
+    ] {
+        let faults = parse(Kind::Pack, pack(body).as_bytes()).unwrap_err();
+        assert!(faults.iter().any(|f| f.field == field), "{faults:?}");
+    }
+}
+
+#[test]
+fn org_servers_are_usable_only_in_state_ok() {
+    let bytes = &fixtures("valid", Kind::OrgMcp)[0].1;
+    let mut v: Value = serde_json::from_slice(bytes).unwrap();
+    let read = |v: &Value| serde_json::from_value::<OrgMcpResponse>(v.clone()).unwrap();
+    assert_eq!(read(&v).approved().len(), 2);
+    for state in ["none", "strict", "a-newer-state"] {
+        v["state"] = state.into();
+        assert!(read(&v).approved().is_empty(), "{state}");
+    }
+    assert_eq!(read(&v).state, OrgState::Strict);
+}
+
+#[test]
+fn a_server_without_limits_gets_the_defaults() {
+    let bytes = &fixtures("valid", Kind::OrgConfig)[0].1;
+    let mut v: Value = serde_json::from_slice(bytes).unwrap();
+    let server = v["mcp"]["servers"][0].as_object_mut().unwrap();
+    server.remove("timeout_ms");
+    server.remove("max_output_bytes");
+    let doc: OrgConfig = decode(Kind::OrgConfig, &serde_json::to_vec(&v).unwrap()).unwrap();
+    let server = &doc.mcp.unwrap().servers[0];
+    assert_eq!(server.timeout_ms, DEFAULT_MCP_TIMEOUT_MS);
+    assert_eq!(server.max_output_bytes, DEFAULT_MCP_MAX_OUTPUT_BYTES);
+}
+
+/// The daemon serves what the document holds; the two schemas must agree.
+#[test]
+fn the_served_server_shape_is_the_documents() {
+    let document = Kind::OrgConfig.schema();
+    let served = Kind::OrgMcp.schema();
+    let a = &document["properties"]["mcp"]["properties"]["servers"]["items"]["properties"];
+    let b = &served["components"]["schemas"]["OrgMcpResponse"]["properties"]["servers"]["items"]
+        ["properties"];
+    assert!(a.is_object());
+    assert_eq!(a, b);
 }

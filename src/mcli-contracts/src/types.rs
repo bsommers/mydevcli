@@ -49,8 +49,16 @@ wire_enum!(FileStatus as file_status {
 wire_enum!(Engine as engine { Treesitter = "treesitter", Wasm = "wasm", });
 
 wire_enum!(PackClass as pack_class {
-    Security = "security", Platform = "platform", Domain = "domain",
+    Security = "security", Platform = "platform", Domain = "domain", Org = "org",
 });
+
+wire_enum!(
+    /// Whether the daemon has a usable organisation document (ADR 0008). Servers
+    /// are approved in `ok` only.
+    OrgState as org_state {
+        None = "none", Ok = "ok", Strict = "strict",
+    } unknown = Strict
+);
 
 wire_enum!(
     /// A rule's configured mode; unlike a response, it can be `off`.
@@ -76,6 +84,7 @@ wire_enum!(EventType as event_type {
     SyncCompleted = "sync.completed", ConfigApplied = "config.applied",
     ConfigRejected = "config.rejected", CapabilityChanged = "capability.changed",
     McpToolInvoked = "mcp.tool_invoked",
+        McpToolWithheld = "mcp.tool_withheld",
     VerbRan = "verb.ran", AgentAction = "agent.action",
     PackBuilt = "pack.built", OntologyBuilt = "ontology.built",
 });
@@ -279,6 +288,9 @@ pub struct Rule {
     pub triggers: Vec<Trigger>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remediation_pattern: Option<String>,
+    /// The section of an outside source the rule comes from: `https://…#…`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub concepts: Vec<String>,
 }
@@ -354,8 +366,20 @@ pub struct TelemetryEnvelope {
     pub provenance: Provenance,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub concepts: Vec<String>,
+    /// The organisation bundle a `config.*` event is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<TelemetryBundle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ontology_revision: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryBundle {
+    pub digest: String,
+    /// Absent when the document could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<u64>,
+    pub signer: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -461,4 +485,114 @@ pub struct HealthReport {
     pub since: String,
     pub counters: BTreeMap<String, u64>,
     pub detail: Map<String, Value>,
+}
+
+// ADR 0008: the organisation document, and the approvals the daemon serves
+
+/// `timeout_ms` of a server that names none.
+pub const DEFAULT_MCP_TIMEOUT_MS: u64 = 10_000;
+/// `max_output_bytes` of a server that names none.
+pub const DEFAULT_MCP_MAX_OUTPUT_BYTES: u64 = 1_048_576;
+
+/// `org-config.yaml`. The shape only: an untrusted file is read by
+/// `mcli_config`, with bounded visitors and never through [`crate::decode`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrgConfig {
+    #[serde(rename = "apiVersion")]
+    pub api_version: String,
+    pub kind: String,
+    /// Strictly increasing, set by the publisher.
+    pub sequence: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub rules: BTreeMap<String, OrgRule>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub require_packs: Vec<RequiredPack>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<OrgMcp>,
+}
+
+/// The fields of a local override; here they may loosen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrgRule {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<RuleMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_unavailable: Option<OnUnavailable>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bypassable: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downgradable: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RequiredPack {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_version: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrgMcp {
+    pub servers: Vec<OrgMcpServer>,
+}
+
+/// One approved upstream server.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrgMcpServer {
+    pub id: String,
+    pub transport: ServerTransport,
+    /// The allow-list. A tool not named here does not exist.
+    pub tools: Vec<OrgMcpTool>,
+    #[serde(default = "default_timeout_ms")]
+    pub timeout_ms: u64,
+    #[serde(default = "default_max_output_bytes")]
+    pub max_output_bytes: u64,
+}
+
+fn default_timeout_ms() -> u64 {
+    DEFAULT_MCP_TIMEOUT_MS
+}
+
+fn default_max_output_bytes() -> u64 {
+    DEFAULT_MCP_MAX_OUTPUT_BYTES
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServerTransport {
+    Stdio {
+        command: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        args: Vec<String>,
+        /// `sha256:<hex>` of the command file. There is no unpinned server.
+        sha256: String,
+    },
+    Http {
+        url: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrgMcpTool {
+    pub name: String,
+    pub digest: String,
+}
+
+/// The answer to `GET /v1/org/mcp`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrgMcpResponse {
+    pub state: OrgState,
+    pub servers: Vec<OrgMcpServer>,
+}
+
+impl OrgMcpResponse {
+    /// The servers a reader may use: none unless the state is `ok`.
+    pub fn approved(&self) -> &[OrgMcpServer] {
+        match self.state {
+            OrgState::Ok => &self.servers,
+            OrgState::None | OrgState::Strict => &[],
+        }
+    }
 }
