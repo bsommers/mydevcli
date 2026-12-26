@@ -39,12 +39,13 @@ None outstanding. All earlier commit/push approvals are used up.
 
 ## Open limits
 
-CI: the macOS job of `verify` fails (org system file check, telemetry and other tests); README says
-verified on Linux only. Linux and `dependencies` pass. Fixing macOS needs a macOS machine.
+CI: `verify` passes on Linux and macOS (PR #3). The system file walk starts at `/private` on macOS,
+where `/etc` is a link. Linux timing tests (`telemetry_latency`, `lineage_unavailable`,
+`mcp_upstream_faults`) flaked on loaded runners; a re-run passed.
 
 Daemon socket and `org-state.json` are user-owned; a duplicate required pattern id makes
 injection ambiguous; the MCP rule view has no org layer; built-in check ids are overridable by
-a user pack; no signed end-to-end test; Linux only. Cleanups: `SystemOrg::check(bytes)`,
+a user pack; no signed end-to-end test; org system file checks are tested on Linux and macOS only. Cleanups: `SystemOrg::check(bytes)`,
 `SyncOptions.required`. Leftover build outputs under `cargo-target/mydevcli-*` can be deleted.
 
 ## Waiting on owner

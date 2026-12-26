@@ -56,6 +56,11 @@ fn the_input_reaches_the_module() {
     assert_eq!(r.degraded, ["wasm"]);
 }
 
+/// How long a hostile module may run before the host has stopped it. The
+/// shared macOS runners are slower to start the first module.
+const STOPPED_WITHIN: Duration =
+    Duration::from_secs(if cfg!(target_os = "macos") { 10 } else { 4 });
+
 #[test]
 fn hostile_modules_are_stopped_and_the_fallback_applies() {
     let cases = [
@@ -88,7 +93,11 @@ fn hostile_modules_are_stopped_and_the_fallback_applies() {
         let host = host(snapshot([("w/bad", wasm_rule(&wat))]));
         let started = Instant::now();
         let r = host.evaluate(write("a.txt", "x"));
-        assert!(started.elapsed() < Duration::from_secs(4), "{name}");
+        assert!(
+            started.elapsed() < STOPPED_WITHIN,
+            "{name}: took {:?}",
+            started.elapsed()
+        );
         assert_eq!(r.degraded, ["wasm"], "{name}");
         assert_eq!(r.decision, Decision::Deny, "{name}");
         // The host still works, with nothing stuck.

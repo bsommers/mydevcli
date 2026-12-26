@@ -98,8 +98,15 @@ impl SystemOrg {
     /// has them, so the check is made only there.
     pub fn load() -> Result<Option<Self>, SystemError> {
         let file = Path::new(SYSTEM_FILE);
+        // macOS keeps `/etc` as a link to `/private/etc`. Links are never
+        // followed, so the real directory is where the walk starts.
+        let anchor = Path::new(if cfg!(target_os = "macos") {
+            "/private"
+        } else {
+            "/"
+        });
         let below = file.strip_prefix("/").expect("an absolute path");
-        let found = Self::read(Path::new("/"), below, 0);
+        let found = Self::read(anchor, below, 0);
         let map = std::fs::read_to_string(UID_MAP).ok();
         if matches!(found, Ok(None)) || !USER_NAMESPACES || initial_user_namespace(map.as_deref()) {
             return found;
