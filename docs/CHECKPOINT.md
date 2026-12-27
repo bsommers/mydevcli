@@ -84,7 +84,6 @@ Not rechecked against the latest code:
 
 - Not wired: per-workspace targeting, approved MCP server list in hook rules (no org config yet), shadow hits not
   recorded, one patch per response.
-- 06-TC-11 gate not in `validate-pack` (no golden-set format: needs a contract decision).
 - Tampering while the daemon runs only logs; the warning shows after restart.
 - BFO/CCO/PROV-O imports (14-TC-12); 14-TC-10 passes vacuously until a release tag exists.
 - No live Claude Code test; bootstrap never run on the real HOME.
