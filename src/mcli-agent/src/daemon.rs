@@ -148,7 +148,7 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         )
         .await;
         recorder.drain();
-        feed.drain();
+        feed.drain_briefly();
         served
     })?;
     Ok(true)
