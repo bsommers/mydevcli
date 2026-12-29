@@ -21,6 +21,19 @@ next: `gh pr checks 4`; if green `gh pr merge 4 --merge`, else re-run: `gh run r
 - Tests added: `tests/system/bypass_log.rs`, `tests/integration/lineage_prune.rs`, a case in
   `tests/unit/config_merge.rs`.
 
+## Plan 24, lifecycle verbs (PR #2, `feat/verbs`)
+
+- All eight tasks are built: `check`, `explain`, `remediate`, `commit`, `push`, `scan`, `test`,
+  `report`. Gaps are in plan 24's "As built" section. The ones that matter: `scan` does not skip
+  binary files, list the rules that ran or name missing providers; `test` takes no runner from the
+  config layers and records nothing; `report` only counts and its `--since` does not narrow the
+  event totals.
+- Not reviewed by the owner: only Claude Code is detected as an assistant; `push` takes configured
+  remotes and local branches only; `test` runs every toolchain a fixed table detects, and a
+  `package.json` test script counts as one.
+- Open question: `mcli check --only <area>` is not offered, because rules name no area. Add areas
+  to the pack contract, or drop the flag from plan 24?
+
 ## Next step
 
 Wait for the owner's request. Nothing approves a further commit, push or PR: each push so far

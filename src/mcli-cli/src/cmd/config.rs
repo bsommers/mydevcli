@@ -64,7 +64,7 @@ fn failed(message: impl Into<String>) -> McliError {
     McliError::new(ErrorCode::Environment, message)
 }
 
-fn encode(text: &str) -> String {
+pub(super) fn encode(text: &str) -> String {
     let mut out = String::new();
     for b in text.bytes() {
         if b.is_ascii_alphanumeric() || b"-._~/:".contains(&b) {
@@ -83,17 +83,26 @@ pub(super) fn ask(
     target: &str,
     body: &[u8],
 ) -> Result<Value, McliError> {
-    let answer = match client::config(home, method, target, body) {
+    request(home, method, target, body).map_err(|why| match why {
+        Failure::Refused(why) => failed(why),
+        Failure::Unreachable(why) => failed(format!("the agent did not answer: {why}")),
+    })
+}
+
+/// As [`ask`], saying how it failed.
+pub(super) fn request(
+    home: &McliHome,
+    method: &str,
+    target: &str,
+    body: &[u8],
+) -> Result<Value, Failure> {
+    match client::config(home, method, target, body) {
         Err(Failure::Unreachable(_)) => {
             hook::start(home);
             client::config(home, method, target, body)
         }
         answer => answer,
-    };
-    answer.map_err(|why| match why {
-        Failure::Refused(why) => failed(why),
-        Failure::Unreachable(why) => failed(format!("the agent did not answer: {why}")),
-    })
+    }
 }
 
 /// The effective configuration, for the repository around the current directory.

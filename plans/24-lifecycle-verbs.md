@@ -189,3 +189,94 @@ Verify: `scripts/verify.sh --tier integration,system,security,torture,smoke`.
 In a clean repo a person can bootstrap, check, remediate, test, commit, push and report; a
 verb and its hook give the same verdict; an assistant can run every verb; no shim or hook
 commits or pushes on its own; every dry run leaves no trace in the repo.
+
+## As built
+
+Tasks 1 (for `check`, `explain`, `remediate`, `commit`, `push`, `scan`, `test` and `report`), 2, 3, 4, 5, 6, 7 and 8.
+
+- `mcli check [PATH...] [--range <a>..<b>] [--strict] [--json]`. The use case and its `Vcs` and
+  `Judge` ports are in `mcli-domain::verbs`; `Judge` is the hook's own evaluation, so the two
+  agree, including with the agent down. The request names its surface `cli`.
+- `mcli commit [-m <msg> | -F <file>] [--dry-run] [--json]` judges what is staged, then runs
+  `git commit` where the command was run. Without `-m` or `-F` git opens its editor; with
+  `--json` or no terminal that is a usage error. Nothing staged is an error unless a merge is
+  in progress.
+- `mcli push [<remote> [<branch>]] [--dry-run] [--json]` takes a configured remote and a local
+  branch only, judges every blob the remote is not known to hold, then pushes
+  `refs/heads/<branch>` to the same name, with no tags or submodules. The default remote is
+  where git would push the branch, else `origin`.
+- Both list what they commit or push (the first 100 commits). Anything but allow stops before
+  git writes, and every git hook still runs. With a message, git's output goes to stderr.
+- A verb run inside Claude Code (`CLAUDECODE`) names that surface and session in its
+  request, so the agent's PROV-O record names the session acting for the developer.
+- The envelope is `contracts/schemas/verb-result.schema.json` (`mcli.verb.v1`). It has an
+  optional `error` text for `outcome: error`. A patch is an action `patch-offered`.
+- `--range` is judged as `pre-push` judges: every blob the range would publish.
+- Errors, never a pass: not in a worktree, a revision that names no commit, a path outside
+  the worktree, or paths under which nothing changed.
+- `mcli explain <rule-id> [--json]`: the rule as the agent enforces it here (`GET /v1/rules`),
+  with severity, mode, hooks, fallback, the layer that set each value, concept labels, the pack
+  or "built into mcli", the pack's `reference`, its remediation and pattern. The envelope gains
+  an optional `explanation`. An unknown rule exits 1; no agent exits 3.
+- `mcli remediate [--dry-run] [--json]`: patches what is staged, judged as `check` judges it,
+  one file at a time, through the `Worktree` port and the plan 06 patcher. Actions are
+  `patched`, `would-patch` and `unpatched`; a dry run prints the diffs (not with `--json`).
+  It passes only if every blocking finding is in a file that was patched and has findings of
+  one rule, since a patch does not say what it fixes.
+- `mcli scan [PATH...] [--strict] [--json]`: every file the index tracks (`Listing` port),
+  judged as `pre-commit` judges, in batches of at most 200 files or 16 MiB so memory stays
+  bounded. Skipped, and named in `degraded` (the first 50, then a count): files over 2 MiB (the
+  engine's limit, over which it refuses a whole request), symbolic links, submodules and paths
+  the contract cannot carry. Binary files are sent; the engine reads them lossily. A scan with
+  nothing under the given paths is an error. TC-12 is `tests/torture/scan_large_tree.rs`.
+- `mcli test [--dry-run] [--json] [-- <runner args>]`: runs every toolchain a fixed table
+  detects in the worktree's top directory (`Cargo.toml`: `cargo test`; `go.mod`: `go test
+  ./...`; `pytest.ini`, `conftest.py` or `pyproject.toml`: `pytest`; a `package.json` with a
+  `test` script: `npm test`), each as a program and arguments, never a shell line. The command
+  is printed to stderr first and the runner's output follows it there, so `--json` stays
+  clean. Actions are `passed`, `failed` (with the runner's exit code) and `would-run`; a failed
+  run is `blocked` and exits 1. Nothing detected is an error. Arguments after `--` go to the
+  one runner, and are refused when the table finds several. No repository file or pack can add
+  a row or a command (TC-09 is `tests/security/test_verb.rs`).
+- `mcli report [--kind summary|findings|provenance|architecture] [--since <age>] [--json]`:
+  local only, and it succeeds with every source absent. It reads the event store's counters
+  and the lineage store (activities by outcome, and the rules that recorded activities used),
+  and says in `degraded` what is missing, partial or unreadable: no events, no lineage store,
+  events dropped, records that never reached the store, records pruned within the window,
+  and the architecture providers (plans 10 to 12, not built). The result is the verb
+  envelope: each fact is an action (`repo`, `telemetry`, `decisions`, `modes`, `activities`,
+  `outcomes`, `rule`, `note`), and the `note` says it records observed actions and is not
+  proof of compliance. `repo` is a keyed hash of the worktree root, as events carry. No path,
+  identity or commit id appears in either output (TC-13). `--since` takes `30m`, `24h` or
+  `7d` and filters the lineage counts only. TC-11 is `tests/smoke/report_cli.rs`, TC-13
+  `tests/security/report_canaries.rs`.
+
+Gaps:
+
+- `report` counts; it lists no individual finding, since findings are not stored. Event
+  totals are not by time, so `--since` does not narrow them and the report says so. There is
+  no `repo_id` before the machine has recorded an event. `scan` does not name missing
+  providers, which TC-11 asks of it too.
+
+- `test` has no runner from the `Org` or `Local` config layer, since the config schema has no
+  key for one. It records nothing (no `verb.ran` event, no lineage entry), so plan 13 cannot
+  yet say a test ran. It runs the runner with the caller's whole environment.
+
+- `scan` reads the index, so untracked files and unstaged edits are not scanned. It has no
+  `--only`, and does not yet list which rules and areas ran (the threat table asks for it).
+  It offers no patch: batches mix files.
+
+- `remediate` takes no finding ids (findings have none) and patches only what a verdict
+  carries: enforced rules, one patch per file per run. Stage and run it again for more.
+- `explain` takes a rule id only: findings have no id of their own. Policies and waivers wait
+  for plan 25. The MCP `explain_finding` tool still reads the packs itself, without the
+  organisation layer.
+- `--only` is not offered: no rule or finding names an area yet (a pack contract change, G10).
+- PROV-O comes from the agent's record of the evaluation. The acting agent is self-declared
+  by the environment; only Claude Code is detected. There is no activity of its own for a
+  commit, push or remediation, and a dry run is not marked as one. Nothing is recorded when
+  the agent is down.
+- `push` asks no server what it holds: it goes by the remote-tracking refs, which may be
+  stale or, with a separate `pushurl`, describe another repository. An installed `pre-push`
+  hook judges again with what the server says.
+- The other verbs are not built.

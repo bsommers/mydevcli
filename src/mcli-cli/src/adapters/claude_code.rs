@@ -22,6 +22,15 @@ const MAX_FILE: u64 = mcli_contracts::MAX_DOCUMENT_BYTES as u64;
 /// Exit code that makes Claude Code block the action.
 const BLOCK: u8 = 2;
 
+/// Claude Code marks the environment of the commands it runs.
+pub fn running(env: &dyn Env) -> Option<Option<String>> {
+    env.var("CLAUDECODE").filter(|v| !v.is_empty())?;
+    Some(
+        env.var("CLAUDE_CODE_SESSION_ID")
+            .and_then(|id| id.into_string().ok()),
+    )
+}
+
 pub struct ClaudeCode {
     /// `CLAUDE_PROJECT_DIR`: unlike `cwd`, it does not move with `cd`.
     project: Option<PathBuf>,

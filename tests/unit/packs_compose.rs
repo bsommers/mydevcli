@@ -46,7 +46,11 @@ fn every_input_order_gives_the_same_snapshot() {
 fn rules_carry_engine_body_and_flags() {
     let w = World::new();
     let mut s = pack("org/dom", "1.0.0", "domain");
-    s.rules = &[("a", "enforce", "bypassable: true\ntriggers: [PreToolUse]")];
+    s.rules = &[(
+        "a",
+        "enforce",
+        "bypassable: true\ntriggers: [PreToolUse]\nreference: https://example.org/s#1",
+    )];
     let (snapshot, conflicts) = compose(&[w.verified(&s)]);
     assert!(conflicts.is_empty());
     let rule = &snapshot.rules["a"];
@@ -60,6 +64,9 @@ fn rules_carry_engine_body_and_flags() {
     assert_eq!(body.language.as_deref(), Some("rust"));
     assert_eq!(body.source, b"; org/dom 1.0.0\n");
     assert_eq!(body.remediation.as_deref(), Some("fix it\n"));
+    // What `explain` names as the source.
+    assert_eq!(body.pack, "org/dom@1.0.0");
+    assert_eq!(body.reference.as_deref(), Some("https://example.org/s#1"));
 }
 
 #[test]

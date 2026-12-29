@@ -63,6 +63,10 @@ pub struct RuleBody {
     pub source: Vec<u8>,
     /// The text of the rule's remediation file.
     pub remediation: Option<String>,
+    /// The section of an outside source the rule comes from.
+    pub reference: Option<String>,
+    /// The pack that supplies it, as `name@version`.
+    pub pack: String,
 }
 
 /// An immutable set of rules. `BTreeMap` keeps iteration deterministic (G7).

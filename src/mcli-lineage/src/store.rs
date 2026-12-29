@@ -54,6 +54,19 @@ pub struct PruneReport {
     pub older_than: SystemTime,
 }
 
+/// What the store holds, counted: no paths, no content.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Summary {
+    pub activities: u64,
+    /// Outcome (`unknown` if none was recorded) and how many activities had it.
+    pub outcomes: Vec<(String, u64)>,
+    /// Rule id and the activities that used it, most first.
+    pub rules: Vec<(String, u64)>,
+}
+
+/// Most rules a [`Summary`] lists.
+pub const SUMMARY_RULES: usize = 50;
+
 pub struct ProvStore {
     pub(crate) conn: Connection,
 }
@@ -299,6 +312,37 @@ impl ProvStore {
         }
         tx.commit()?;
         Ok(report)
+    }
+
+    /// Counts of the activities last seen at or after `since`, or all of them.
+    pub fn summary(&self, since: Option<SystemTime>) -> Result<Summary> {
+        let from = since.map_or(0, millis);
+        let mut outcomes = self.conn.prepare_cached(
+            "SELECT coalesce(outcome, 'unknown'), count(*) FROM nodes
+             WHERE kind & ?1 != 0 AND declared = 1 AND recorded_at >= ?2
+             GROUP BY 1 ORDER BY 2 DESC, 1",
+        )?;
+        let outcomes: Vec<(String, u64)> = outcomes
+            .query_map(params![ACTIVITY, from], |r| {
+                Ok((r.get(0)?, r.get::<_, i64>(1)?.unsigned_abs()))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut rules = self.conn.prepare_cached(
+            "SELECT substr(e.dst, 15), count(DISTINCT e.src) FROM edges e
+             JOIN nodes n ON n.id = e.src
+             WHERE substr(e.dst, 1, 14) = 'urn:mcli:rule:' AND n.recorded_at >= ?1
+             GROUP BY e.dst ORDER BY 2 DESC, 1 LIMIT ?2",
+        )?;
+        let rules = rules
+            .query_map(params![from, SUMMARY_RULES as i64], |r| {
+                Ok((r.get(0)?, r.get::<_, i64>(1)?.unsigned_abs()))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Summary {
+            activities: outcomes.iter().map(|(_, n)| n).sum(),
+            outcomes,
+            rules,
+        })
     }
 
     /// The paths an entity had, for local output only.

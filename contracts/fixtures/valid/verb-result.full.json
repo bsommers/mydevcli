@@ -1,0 +1,53 @@
+{
+  "schema": "mcli.verb.v1",
+  "verb": "check",
+  "outcome": "error",
+  "dry_run": false,
+  "findings": [
+    {
+      "rule_id": "sec/no-raw-sql",
+      "severity": "high",
+      "message": "Query built by concatenation",
+      "path": "src/db.ts",
+      "line": 2,
+      "concepts": [
+        "sec:sql-injection"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "action": "patch-offered",
+      "detail": "mcli patch apply 0123abcd"
+    }
+  ],
+  "degraded": [
+    "packs"
+  ],
+  "error": "not inside a git worktree",
+  "explanation": {
+    "rule_id": "acme/no-eval",
+    "severity": "high",
+    "mode": "enforce",
+    "on_unavailable": "fail_closed",
+    "bypassable": false,
+    "downgradable": false,
+    "triggers": [
+      "git:pre-commit"
+    ],
+    "set_by": {
+      "mode": "org"
+    },
+    "pack": "acme@1.0.0",
+    "reference": "https://example.org/standard#4",
+    "concepts": [
+      {
+        "id": "sec:sql-injection",
+        "label": "SQL injection",
+        "source": "https://example.org/cwe"
+      }
+    ],
+    "remediation": "Parse the value instead.",
+    "remediation_pattern": "acme/safe-parse"
+  }
+}

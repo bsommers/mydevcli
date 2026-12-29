@@ -110,6 +110,11 @@ impl Keys {
         format!("urn:mcli:file:{}", self.hash("file", id.as_bytes()))
     }
 
+    /// The id of a workspace: a keyed hash of its root, the one events carry.
+    pub fn repo_id(&self, workspace_root: &str) -> String {
+        self.hash("repo", workspace_root.as_bytes())
+    }
+
     /// HMAC-SHA256 under the local key, separated by `label`.
     pub(crate) fn hash(&self, label: &str, data: &[u8]) -> String {
         let mut context = hmac::Context::with_key(&self.id);

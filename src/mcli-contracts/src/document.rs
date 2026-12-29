@@ -80,6 +80,7 @@ kinds! {
     InjectRequest = "inject-request", "../../../contracts/openapi/local-daemon-v1.yaml", Some("PatternInjectRequest");
     OrgMcp = "org-mcp", "../../../contracts/openapi/local-daemon-v1.yaml", Some("OrgMcpResponse");
     OrgConfig = "org-config", "../../../contracts/schemas/org-config.schema.json", None;
+    VerbResult = "verb-result", "../../../contracts/schemas/verb-result.schema.json", None;
     Error = "error", "../../../contracts/openapi/local-daemon-v1.yaml", Some("ErrorBody");
     Pack = "pack", "../../../contracts/schemas/mcli-pack.schema.json", None;
     Lock = "lock", "../../../contracts/schemas/mcli-lock.schema.json", None;
