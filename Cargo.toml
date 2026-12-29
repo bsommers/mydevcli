@@ -11,3 +11,17 @@ publish = false
 # It hashes file content on the hook path, and tests time that in dev builds.
 [profile.dev.package.sha1]
 opt-level = 3
+
+# Unoptimised, the interpreter takes seconds to burn the fuel limit, which on a
+# slow machine outlasts the deadline in the sandbox tests.
+[profile.dev.package.wasmi]
+opt-level = 3
+
+[profile.dev.package.wasmi_collections]
+opt-level = 3
+
+[profile.dev.package.wasmi_core]
+opt-level = 3
+
+[profile.dev.package.wasmi_ir]
+opt-level = 3

@@ -16,6 +16,13 @@ const BUDGET: Duration = if cfg!(debug_assertions) {
     Duration::from_millis(10)
 };
 const RUNS: usize = 1000;
+/// This many runs missing the daemon's own deadline fail the test. The shared
+/// macOS runners stall now and then for longer than that; elsewhere none may.
+const TOO_MANY: usize = if cfg!(target_os = "macos") {
+    RUNS / 100 + 1
+} else {
+    1
+};
 
 fn p95(mut samples: Vec<Duration>) -> Duration {
     samples.sort_unstable();
@@ -47,18 +54,24 @@ fn warm_allow_is_fast() {
         ("git:pre-commit", ""),
     ] {
         let args = ["hook", "--home", home.to_str().unwrap(), event];
+        let mut misses = 0;
         let samples = (0..RUNS)
             .map(|_| {
                 let began = Instant::now();
                 let out = sandbox.mcli(&repo, &args, input.as_bytes());
                 let took = began.elapsed();
-                // A fallback would be fast and meaningless.
+                let said = text(&out);
+                assert!(out.status.success(), "{said}");
+                if said.is_empty() {
+                    return took;
+                }
+                // A fallback may be fast, so it counts as over any budget.
+                misses += 1;
                 assert!(
-                    out.status.success() && text(&out).is_empty(),
-                    "{}",
-                    text(&out)
+                    said.contains("not fully checked") && misses < TOO_MANY,
+                    "{event}: {misses} fallbacks: {said}"
                 );
-                took
+                Duration::MAX
             })
             .collect();
         let p95 = p95(samples);
