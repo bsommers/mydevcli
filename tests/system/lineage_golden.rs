@@ -138,6 +138,9 @@ fn a_written_and_committed_file_reaches_its_pack_rule_and_source() {
     let said = lineage(&sandbox, &repo, "users.ts", &chain);
     let export: Value = serde_json::from_str(&said).unwrap();
     assert_eq!(export["found"], true);
+    assert_eq!(export["schema"], "mcli.lineage.export/v1");
+    assert!(export["graph"]["@graph"].is_array());
+    assert!(export.get("provenance").is_none());
     assert!(export["note"].as_str().unwrap().contains("not proof"));
     let blob = sandbox.git_ok(&repo, &["rev-parse", "HEAD:users.ts"]);
     for local in ["users.ts", repo.to_str().unwrap(), blob.trim()] {

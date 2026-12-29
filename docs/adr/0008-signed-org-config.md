@@ -68,6 +68,8 @@ rejected. Everything else follows the plan 09 checks
 - The installed file is refused, so the state is strict, unless `/proc/self/uid_map` is the
   identity `0 0 4294967295`: inside a user namespace a user can mount a file of their own that
   looks like root's. Rootless containers therefore get the strict state. No file is still no layer.
+  Only Linux has user namespaces, so the check is made only there: elsewhere, such as macOS, the
+  file is used when its owner and permissions pass, and there is no map to read.
 - Without the file there is no org layer, as today. `mcli doctor` says so.
 - The system file also anchors `require_packs` (G3). A required pack counts only if its installed
   bundle verifies, unexpired, with a key in that file holding the `packs` role; the user's trust alone would

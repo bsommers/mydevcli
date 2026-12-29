@@ -11,7 +11,7 @@ use tokio::signal::unix::{signal, SignalKind};
 
 use crate::auth::SystemPeer;
 use crate::lifecycle::Instance;
-use crate::lineage::Feed;
+use crate::lineage::{Feed, DEFAULT_RETENTION_DAYS};
 use crate::org::OrgSource;
 use crate::server::{noted_org, serve_daemon, ServerConfig, MAX_BODY};
 use crate::settings::Settings;
@@ -62,6 +62,8 @@ fn reload(
         .name("mcli-reload".into())
         .spawn(move || loop {
             std::thread::sleep(RELOAD_EVERY);
+            settings.poll();
+            feed.set_retention(settings.retention_days());
             let now = SystemTime::now();
             for graph in org.refresh(&settings, now, &mut clean) {
                 feed.graph(graph);
@@ -90,7 +92,7 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
         let mut interrupt = signal(SignalKind::interrupt()).map_err(io)?;
         let listener = instance.listen()?;
         // Both run on their own threads and cannot stop the daemon from serving.
-        let feed = Feed::start(home);
+        let feed = Feed::start(home, DEFAULT_RETENTION_DAYS);
         let recorder = Arc::new(Recorder::start(
             home,
             Options {
@@ -113,6 +115,8 @@ pub fn run(home: &McliHome) -> Result<bool, McliError> {
             feed.graph(graph);
         }
         noted_org(&settings, Some(recorder.as_ref()));
+        settings.poll();
+        feed.set_retention(settings.retention_days());
         reload(
             Arc::clone(&settings),
             Arc::clone(&feed),

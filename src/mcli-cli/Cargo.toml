@@ -74,6 +74,10 @@ name = "lineage_golden"
 path = "../../tests/system/lineage_golden.rs"
 
 [[test]]
+name = "bypass_log"
+path = "../../tests/system/bypass_log.rs"
+
+[[test]]
 name = "lineage_rewrite"
 path = "../../tests/integration/lineage_rewrite.rs"
 

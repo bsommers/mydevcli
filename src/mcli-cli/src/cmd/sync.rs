@@ -287,12 +287,31 @@ fn outcome(
     }
 }
 
-pub fn sync(env: &dyn Env, allow_downgrade: bool, as_json: bool) -> Result<Outcome, McliError> {
+pub fn sync(
+    env: &dyn Env,
+    allow_downgrade: bool,
+    update: Option<Option<String>>,
+    as_json: bool,
+) -> Result<Outcome, McliError> {
     let home = McliHome::resolve(env)?;
     home.ensure()?;
     let store = Store::new(home.root());
     let mut options = SyncOptions::new(store.home_lock(), SystemTime::now());
     options.allow_downgrade = allow_downgrade;
+    options.update = match update {
+        None => Update::None,
+        Some(None) => Update::All,
+        Some(Some(pack)) => {
+            if !sources(&home)?.packs.iter().any(|p| p.name == pack) {
+                return Err(McliError::new(
+                    ErrorCode::Environment,
+                    format!("pack {pack} is not configured"),
+                )
+                .hint(format!("see `packs` in {SOURCES_FILE} in the mcli home")));
+            }
+            Update::Pack(pack)
+        }
+    };
     // First, so that a problem with the user's sources cannot hold back policy.
     let system = SystemOrg::load();
     let mut org = match &system {

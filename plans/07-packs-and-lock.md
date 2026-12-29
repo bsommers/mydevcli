@@ -80,7 +80,8 @@ every tampering case is refused.
 
 Not done:
 - `oci://` sources; TLS is untested; the registry index signature is ignored.
-- No `sync --update`, so exact pins in the home lock never move.
+- `mcli sync --update [PACK]` moves an exact pin in the home lock (all packs when no name is
+  given); without it a pin never moves.
 - Tampering while the daemon runs is only logged; the warning shows after a restart.
 - No per-workspace targeting in the daemon.
 - No `sync.completed` event, no metrics or health report (G11), no PROV (G15).

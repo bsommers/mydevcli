@@ -1,78 +1,72 @@
-# Checkpoint (2026-12-19, plan 24 tasks 1-8 built; pull requests #1 and #2 open)
+---
+status: COMPLETE (nothing in progress; waiting on the owner's next request)
+next: `git status -sb && scripts/verify.sh --quick`
+---
+
+# Checkpoint (2026-12-25)
+
+**Status:** COMPLETE. Nothing in progress.
 
 ## State
 
-- Branch `feat/verbs`, cut from `feat/mcp` at `af5f97b`, pushed to origin on 2026-12-19.
-- Open pull requests, neither merged: #1 `feat/mcp` into `main` (nine commits, 242 files), and
-  #2 `feat/verbs` into `feat/mcp` (nine commits, stacked on #1; GitHub retargets it to `main` when
-  #1 merges). Their descriptions list the open decisions and gaps.
-- Plan 24 is in nine commits (plus a checkpoint refresh, `6b9d9d1`), newest first: `report` (`4f1a91f`), `test` (`4da6c91`), a
-  README and checkpoint commit, `scan`, `commit` and `push`, `remediate`, `explain`, `check`.
-  Another session in this worktree wrote `scan` and its 24-TC-12 test; it is its own commit.
-- All eight tasks are built. Full gate `scripts/verify.sh`: 108/108 PASS on 2026-12-19, run on
-  the tree of `4f1a91f`.
-- Gaps are in plan 24's "As built" section. The ones that matter: `scan` does not skip binary
-  files, does not list the rules that ran and does not name missing providers; `test` takes no
-  runner from the config layers and records nothing; `report` only counts (findings are not
-  stored) and its `--since` does not narrow the event totals.
-- Commits `cd516ac` and `37bd295` were built from saved trees and never gated alone.
-- Several sessions can edit this worktree: look at `git status` before `git add -A`.
-- `.claude/` stays untracked; never `git add` it.
-- No background jobs running.
+- Branch `feat/mcp` carries `mcli sync --update [PACK]` on top of `3dd2841`; PR #1 to `main` merged 2026-12-26. Only `.claude/` is untracked;
+  never `git add` it. No pull requests. No background processes started by this session.
+- Full gate `scripts/verify.sh`: **101/101 PASS** (run locally, 2026-12-25; the build box was unreachable).
+- Built this session, all pushed: ADR 0008 follow-ups; bypass reason kept in
+  `<home>/bypass-reasons.jsonl` (0600, 500 chars, 1 MiB cap, never sent); lineage pruning
+  (90 days default, `lineage.retention_days` in the local config only, org/repo layers refuse
+  it; `Feed::start(home, retention_days)`); lineage export schema `mcli.lineage.export/v1`
+  (`schema`, `found`, `graph`, `gaps`, `note`; old `api_version`/`provenance` keys gone).
+- Tests added: `tests/system/bypass_log.rs`, `tests/integration/lineage_prune.rs`, a case in
+  `tests/unit/config_merge.rs`.
+
+## Plan 24, lifecycle verbs (PR #2, `feat/verbs`)
+
+- All eight tasks are built: `check`, `explain`, `remediate`, `commit`, `push`, `scan`, `test`,
+  `report`. Gaps are in plan 24's "As built" section. The ones that matter: `scan` does not skip
+  binary files, list the rules that ran or name missing providers; `test` takes no runner from the
+  config layers and records nothing; `report` only counts and its `--since` does not narrow the
+  event totals.
+- Not reviewed by the owner: only Claude Code is detected as an assistant; `push` takes configured
+  remotes and local branches only; `test` runs every toolchain a fixed table detects, and a
+  `package.json` test script counts as one.
+- Open question: `mcli check --only <area>` is not offered, because rules name no area. Add areas
+  to the pack contract, or drop the flag from plan 24?
 
 ## Next step
 
-The owner reviews and merges #1, then #2. Nothing was merged. A `/release` waits on those merges
-and on the "Waiting on owner" answers below.
-
-Task 5 and 7 designs were the agent's and the owner has not reviewed them: only Claude Code is
-detected as an assistant; `push` takes configured remotes and local branches only; `test` runs
-every toolchain a fixed table detects, and a `package.json` test script counts as one.
-
-Baseline: `scripts/verify.sh --quick`.
+Wait for the owner's request. Nothing approves a further commit, push or PR: each push so far
+was approved one at a time.
 
 ## Authorizations
 
-The owner said, verbatim: "yes, start plan 24 on a local branch" (asked as: the command frame and
-`mcli check`, without pushing). Then: "commit it to feat/verbs", "yes, make those three commits
-locally, no push", "split the scan files into their own local commit", and "yes, commit
-those locally" (three times, for the README, `test` and `report`), then "open pull requests for
-feat/mcp and feat/verbs". That one approved pushing `feat/verbs` and opening #1 and #2; used up.
-Nothing approves a merge, a release or any further push.
+None outstanding. All earlier commit/push approvals are used up.
 
 ## Dead ends and traps
 
-- The build box sometimes refuses SSH after quick reconnects; retry later or build locally with
-  `umask 022` and a target dir off `/tmp`.
+- The build box refuses SSH intermittently (plain `ssh` and `ssh -6` have each failed on
+  different days); on failure run the gate locally with `umask 022` and
+  `CARGO_TARGET_DIR=/datanapps/cargo-target/mydevcli-ret`, never `/tmp`.
+- `config_*` tests fail under umask 002 or a world-writable temp dir.
+- Repo is public: no build-box name or local paths in files.
 
-## Open after the fixes
+## Open limits
 
-- Follow-up hardening items are in the agent's private memory notes, not here: public repo.
-- `config_*` tests fail under umask 002 or a world-writable temp dir (also before these fixes).
+CI: `verify` passes on Linux and macOS (PR #3). The system file walk starts at `/private` on macOS,
+where `/etc` is a link. Linux timing tests (`telemetry_latency`, `lineage_unavailable`,
+`mcp_upstream_faults`) flaked on loaded runners; a re-run passed.
+
+Daemon socket and `org-state.json` are user-owned; a duplicate required pattern id makes
+injection ambiguous; the MCP rule view has no org layer; built-in check ids are overridable by
+a user pack; no signed end-to-end test; org system file checks are tested on Linux and macOS only. Cleanups: `SystemOrg::check(bytes)`,
+`SyncOptions.required`. Leftover build outputs under `cargo-target/mydevcli-*` can be deleted.
 
 ## Waiting on owner
 
-1. Review and merge of #1 and #2. Further commits and pushes need a new approval.
-2. Signed org config: answered; see the end of `docs/adr/0008-signed-org-config.md`.
-3. Plan 08 text let a local file loosen non-security rules. Built tighten-only instead (G3 and the
-   IF-06 contract). Confirm, or ask for the looser form.
-4. The bypass reason is required but neither recorded nor sent (G5). Should it be kept locally?
-5. Lineage retention: nothing calls `prune`. Suggested: 90 days, `lineage.retention_days`.
-6. Lineage export has the shape of the envelope's `provenance` member. Suggested: own schema.
-7. GSD onboarding: answered "recommend no, `plans/` is the contract"; no reply.
+1. Nothing. GSD onboarding was declined by the owner (2026-12-23); `plans/` stays the contract.
 
-8. `mcli check --only <area>` is not offered: rules name no area, so it needs a pack contract
-   change. Add areas, or drop the flag from plan 24?
-
-ADR 0008, decided while building and told to the owner, no reply: required packs must be signed
-by a `packs` key in the system file and keep rule precedence; an optional bundle once accepted is
-strict if removed; rootless containers (user namespaces) get the strict state.
-
-Open limits (ADR 0008): daemon socket and `org-state.json` are user-owned (same-user process can
-answer `/v1/org/mcp`, or delete record and cache to look never-synced); duplicate required
-pattern id makes injection ambiguous; MCP rule view has no org layer; built-in check ids
-overridable by a user pack; no signed end-to-end test; Linux only. Cleanups:
-`SystemOrg::check(bytes)`, `SyncOptions.required`.
+Decided 2026-12-19 and built: tighten-only config kept; bypass reason kept locally; retention
+90 days; own export schema.
 
 ## Lessons from plan 08
 
@@ -83,8 +77,7 @@ overridable by a user pack; no signed end-to-end test; Linux only. Cleanups:
 
 ## Where to look
 
-- Verbs: `src/mcli-domain/src/{verbs,explain}.rs`, `src/mcli-cli/src/cmd/{check,explain,remediate}.rs`, `tests/system/verbs_cli.rs`.
-- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (24 is the latest).
+- `plans/README.md` for plan status; each plan's "As built" section lists its gaps (09 is the latest).
 - Plan 08: `src/mcli-config`, `src/mcli-agent/src/settings.rs`, `src/mcli-cli/src/cmd/config.rs`.
 - Lineage: `src/mcli-lineage`, `src/mcli-agent/src/lineage.rs`, `src/mcli-cli/src/cmd/lineage.rs`.
 - Existing installs need `mcli bootstrap` again to get the `post-commit` shim.
@@ -105,7 +98,6 @@ Not rechecked against the latest code:
 - Not wired: per-workspace targeting, approved MCP server list in hook rules (no org config yet), shadow hits not
   recorded, one patch per response.
 - 06-TC-11 gate not in `validate-pack` (no golden-set format: needs a contract decision).
-- No `sync --update`, so exact pins in the home lock never move.
 - Tampering while the daemon runs only logs; the warning shows after restart.
 - BFO/CCO/PROV-O imports (14-TC-12); 14-TC-10 passes vacuously until a release tag exists.
 - No live Claude Code test; bootstrap never run on the real HOME.

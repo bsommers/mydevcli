@@ -53,6 +53,10 @@ name = "lineage_events"
 path = "../../tests/integration/lineage_events.rs"
 
 [[test]]
+name = "lineage_prune"
+path = "../../tests/integration/lineage_prune.rs"
+
+[[test]]
 name = "lineage_unavailable"
 path = "../../tests/torture/lineage_unavailable.rs"
 

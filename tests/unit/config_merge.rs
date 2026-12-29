@@ -203,3 +203,20 @@ fn org_loosens_and_the_others_tighten_only_from_there() {
     assert_eq!(effective.set_by["rules.sec/a.mode"], Layer::Local);
     assert_eq!(effective.set_by["rules.sec/a.on_unavailable"], Layer::Org);
 }
+
+#[test]
+fn lineage_retention_is_the_local_layers_alone() {
+    use mcli_config::{parse, Layer};
+    let text = b"lineage:\n  retention_days: 30\n";
+    let local = parse(Layer::Local, text).unwrap();
+    assert_eq!(local.doc.lineage_retention_days, Some(30));
+    assert!(local.refused.is_empty());
+    for layer in [Layer::Repo, Layer::Org] {
+        let other = parse(layer, text).unwrap();
+        assert_eq!(other.doc.lineage_retention_days, None, "{layer:?}");
+        assert_eq!(other.refused.len(), 1);
+        assert_eq!(other.refused[0].key, "lineage");
+    }
+    assert!(parse(Layer::Local, b"lineage:\n  retention_days: -1\n").is_err());
+    assert!(parse(Layer::Local, b"lineage:\n  other: 1\n").is_err());
+}

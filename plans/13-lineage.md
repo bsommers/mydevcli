@@ -111,9 +111,10 @@ and unrelated files report nothing.
   its source files through `config:`, not each rule's primary source.
 - A rule id is one node: after a pack update it is derived from every version that had it.
 - Ontology and registry builds ship no PROV; only packs do.
-- The export has the shape of the envelope's `provenance`; it is not a whole IF-05 envelope,
-  and has no schema of its own. No qualified association names the rule followed.
-- Retention is not configurable and nothing calls `prune`: the store only grows.
+- The export has its own schema, `mcli.lineage.export/v1`: `schema`, `found`, `graph` (PROV-O
+  JSON-LD), `gaps`, `note`. It is not an IF-05 envelope. No qualified association names the rule followed.
+- Retention: the daemon prunes at start and every 6 hours, keeping 90 days. `lineage.retention_days`
+  in the local config file changes it (0 keeps all); org and repo files cannot set it.
 - Identical content is one version: a hand-written file equal to a recorded one has its
   lineage. Empty files are never recorded.
 - `PostToolUse` ids are SHA-1, so in a SHA-256 repository they do not match git's. With

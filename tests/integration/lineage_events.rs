@@ -8,7 +8,7 @@ mod served;
 
 use std::sync::Arc;
 
-use mcli_agent::lineage::{query, Feed};
+use mcli_agent::lineage::{query, Feed, DEFAULT_RETENTION_DAYS};
 use mcli_contracts::EventType;
 use mcli_lineage::{Local, ProvStore, Ref, Relation};
 use mcli_telemetry::{blob_id, local_keys, scrub, Keys, Options, Recorder};
@@ -79,7 +79,7 @@ fn every_event_type_carries_activity_agent_and_used() {
 fn an_assistants_write_is_the_sessions_on_behalf_of_the_developer() {
     let dir = served::short_tempdir();
     let home = served::home(dir.path());
-    let feed = Feed::start(&home);
+    let feed = Feed::start(&home, DEFAULT_RETENTION_DAYS);
     let recorder = Arc::new(Recorder::start(
         &home,
         Options {

@@ -108,7 +108,8 @@ Gaps:
 - One signature only (no M-of-N).
 - TC-08 is not done: there is no socket path setting to change.
 - `.mcli.yaml` cannot choose packs; its `tags` are still read only by workspace detection.
-- The bypass reason is neither recorded nor sent. With the agent unreachable there is no bypass.
+- The bypass reason is kept on this machine only, one line in `<home>/bypass-reasons.jsonl`
+  (0600, 500 characters, log stops at 1 MiB) and never sent. With the agent unreachable there is no bypass.
 - No `config` health component or metrics (G11).
 - A file rewritten in place and read halfway can apply if the half still parses.
 - The last good document is not kept across a restart: an unusable file then leaves only the

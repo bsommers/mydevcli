@@ -63,6 +63,8 @@ pub struct ConfigDoc {
     /// Domain tags of a workspace.
     pub tags: Vec<String>,
     pub rules: BTreeMap<String, RuleOverride>,
+    /// `lineage.retention_days`: the local layer only. 0 keeps records for ever.
+    pub lineage_retention_days: Option<u32>,
     /// Set by [`parse_org`] only; see [`required_packs`].
     pub require_packs: Vec<RequiredPack>,
 }
@@ -130,6 +132,7 @@ impl<'de> Visitor<'de> for TopVisitor {
             match key.as_str() {
                 "tags" => top.doc.tags = map.next_value::<Tags>()?.0,
                 "rules" => top.doc.rules = map.next_value::<Rules>()?.0,
+                "lineage" => top.doc.lineage_retention_days = map.next_value::<Lineage>()?.0,
                 _ => {
                     // Skipped without following any alias in it.
                     map.next_value::<IgnoredAny>()?;
@@ -181,6 +184,32 @@ impl<'de> Deserialize<'de> for Tags {
     }
 }
 
+/// `lineage: {retention_days: N}`; nothing else is a lineage setting.
+struct Lineage(Option<u32>);
+
+impl<'de> Deserialize<'de> for Lineage {
+    fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Lineage;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a mapping with retention_days")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Lineage, A::Error> {
+                let mut days = None;
+                while let Some(Name(key)) = map.next_key()? {
+                    match key.as_str() {
+                        "retention_days" => days = Some(map.next_value::<u32>()?),
+                        _ => return Err(Error::custom(format!("unknown lineage setting {key}"))),
+                    }
+                }
+                Ok(Lineage(days))
+            }
+        }
+        de.deserialize_map(V)
+    }
+}
+
 struct Rules(BTreeMap<String, RuleOverride>);
 
 impl<'de> Deserialize<'de> for Rules {
@@ -220,6 +249,11 @@ pub fn parse(layer: Layer, bytes: &[u8]) -> Result<Parsed, String> {
         },
         false => serde_norway::from_str(text).map_err(|e| e.to_string())?,
     };
+    let mut doc = doc;
+    // Only the person whose records they are decides how long they are kept.
+    if layer != Layer::Local && doc.lineage_retention_days.take().is_some() {
+        unknown.push("lineage".into());
+    }
     unknown.sort();
     let refused = unknown
         .into_iter()
