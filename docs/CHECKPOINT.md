@@ -1,15 +1,16 @@
 ---
-status: COMPLETE (nothing in progress; waiting on the owner's next request)
-next: `git status -sb && scripts/verify.sh --quick`
+status: IN PROGRESS (PR #4 awaiting green CI, then merge)
+next: `gh pr checks 4`; if green `gh pr merge 4 --merge`, else re-run: `gh run rerun <id> --failed`
 ---
 
-# Checkpoint (2026-12-25)
+# Checkpoint (2026-12-27)
 
-**Status:** COMPLETE. Nothing in progress.
+**Status:** IN PROGRESS. PR #4 awaiting CI.
 
 ## State
 
-- Branch `feat/mcp` carries `mcli sync --update [PACK]` on top of `3dd2841`; PR #1 to `main` merged 2026-12-26. Only `.claude/` is untracked;
+- `main` has PRs #1 (feat/mcp) and #3 (macOS fixes). PR #4 `feat/golden-gate` (06-TC-11 gate in
+  `validate-pack`, plus a `Feed::drain` fix for a CI flake) is open; merge it when CI is green.
   never `git add` it. No pull requests. No background processes started by this session.
 - Full gate `scripts/verify.sh`: **101/101 PASS** (run locally, 2026-12-25; the build box was unreachable).
 - Built this session, all pushed: ADR 0008 follow-ups; bypass reason kept in
@@ -53,7 +54,7 @@ None outstanding. All earlier commit/push approvals are used up.
 ## Open limits
 
 CI: `verify` passes on Linux and macOS (PR #3). The system file walk starts at `/private` on macOS,
-where `/etc` is a link. Linux timing tests (`telemetry_latency`, `lineage_unavailable`,
+where `/etc` is a link. Linux timing tests (`telemetry_latency`, `lineage_unavailable` (fixed in PR #4: `Feed::drain` now waits up to 20 s; the daemon uses `drain_briefly`),
 `mcp_upstream_faults`) flaked on loaded runners; a re-run passed.
 
 Daemon socket and `org-state.json` are user-owned; a duplicate required pattern id makes
@@ -97,7 +98,6 @@ Not rechecked against the latest code:
 
 - Not wired: per-workspace targeting, approved MCP server list in hook rules (no org config yet), shadow hits not
   recorded, one patch per response.
-- 06-TC-11 gate not in `validate-pack` (no golden-set format: needs a contract decision).
 - Tampering while the daemon runs only logs; the warning shows after restart.
 - BFO/CCO/PROV-O imports (14-TC-12); 14-TC-10 passes vacuously until a release tag exists.
 - No live Claude Code test; bootstrap never run on the real HOME.

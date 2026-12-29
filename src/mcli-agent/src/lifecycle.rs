@@ -23,8 +23,10 @@ use tokio::net::UnixListener;
 /// How long `running` and `stop` wait for a daemon that holds the instance lock
 /// to take, or release, the record lock.
 const SETTLE: Duration = Duration::from_millis(500);
-/// How long `acquire` outlasts someone only probing the instance lock.
-const PROBED: Duration = Duration::from_millis(100);
+/// How long `acquire` outlasts someone only probing the instance lock. A probe
+/// takes microseconds, but its process can lose the CPU while it holds the lock.
+/// A real daemon names itself, which ends the wait early.
+const PROBED: Duration = Duration::from_secs(1);
 const RETRY: Duration = Duration::from_millis(5);
 
 /// Device and inode of the pid files this process holds. Closing any descriptor

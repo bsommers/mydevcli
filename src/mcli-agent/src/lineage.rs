@@ -36,6 +36,7 @@ pub const DEFAULT_RETENTION_DAYS: u32 = 90;
 const PRUNE_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// How long stopping waits for the queue.
 const DRAIN_WAIT: Duration = Duration::from_secs(1);
+const DRAIN_PATIENTLY: Duration = Duration::from_secs(20);
 /// Files of one commit that are recorded; the rest are counted as lost.
 pub const MAX_COMMIT_FILES: usize = 1024;
 
@@ -252,11 +253,21 @@ impl Feed {
         self.send(Message::Graph(graph));
     }
 
-    /// Wait, briefly, for what has been queued.
+    /// Wait, briefly, for what has been queued: at shutdown, which must not hang.
+    pub fn drain_briefly(&self) {
+        self.drain_for(DRAIN_WAIT);
+    }
+
+    /// Wait for what has been queued, as long as a slow disk may need to open the
+    /// store. Returns at once when it is done.
     pub fn drain(&self) {
-        let (done, wait) = mpsc::channel();
+        self.drain_for(DRAIN_PATIENTLY);
+    }
+
+    fn drain_for(&self, wait: Duration) {
+        let (done, ack) = mpsc::channel();
         if self.queue.try_send(Message::Flush(done)).is_ok() {
-            let _ = wait.recv_timeout(DRAIN_WAIT);
+            let _ = ack.recv_timeout(wait);
         }
     }
 }

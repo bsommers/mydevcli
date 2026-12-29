@@ -80,8 +80,12 @@ module cannot affect the daemon.
 - TC-11 release p95 was 8.6 ms (limit 10).
 
 Not done:
-- Task 6: the latency gate is not in `mcli-conformance validate-pack`. Packs define no
-  golden-set format, so it needs a contract decision.
+- Task 6 (2026-12-27): `mcli-conformance validate-pack` runs an optional `golden.json` in the
+  pack: `{"cases": [{"name", "path", "file", "expect"}]}`, 1 to 200 cases. `file` is a text file
+  inside the pack written as `path` in a workspace; `expect` lists the rule ids that must report.
+  Each case must report exactly those, none degraded, and the p95 over 50 rounds must be under
+  10 ms (200 ms in an unoptimised build). The file is not part of the signed bundle, and no
+  test covers a p95 over budget.
 - No approved-MCP-server list: there is no org configuration to fill it from.
 - Shadow findings are dropped by `combine`, so there is no data to promote a rule.
 - One patch per response, also when a request covers several files.

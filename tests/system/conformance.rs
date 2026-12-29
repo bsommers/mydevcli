@@ -214,3 +214,63 @@ fn manifests_and_events_are_held_to_the_registry() {
         assert!(out.contains(expect), "{out}");
     }
 }
+
+/// 06-TC-11: a pack may carry `golden.json`, and `validate-pack` then runs the
+/// cases against the pack's own rules and times them.
+fn with_golden(golden_json: &str) -> (Option<i32>, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("pack");
+    copy(&golden().join("pack"), &pack);
+    std::fs::create_dir_all(pack.join("golden")).unwrap();
+    std::fs::copy(golden().join("input.ts"), pack.join("golden/bad.ts")).unwrap();
+    std::fs::write(pack.join("golden/ok.ts"), "export const a = 1;\n").unwrap();
+    std::fs::write(pack.join("golden.json"), golden_json).unwrap();
+    check("validate-pack", &pack)
+}
+
+#[test]
+fn a_golden_set_is_run_against_the_pack_rules() {
+    let case = |name: &str, file: &str, expect: &str| {
+        format!(r#"{{"name":"{name}","path":"src/a.ts","file":"{file}","expect":{expect}}}"#)
+    };
+    let good = format!(
+        r#"{{"cases":[{},{}]}}"#,
+        case("raw sql", "golden/bad.ts", r#"["sec/no-raw-sql"]"#),
+        case("clean", "golden/ok.ts", "[]")
+    );
+    let (code, out) = with_golden(&good);
+    assert_eq!(code, Some(0), "{out}");
+
+    // A case that reports other rules than it lists is a finding.
+    let wrong = format!(r#"{{"cases":[{}]}}"#, case("clean", "golden/bad.ts", "[]"));
+    let (code, out) = with_golden(&wrong);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("/golden.json") && out.contains("clean: reported"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_bad_golden_set_is_a_finding() {
+    for (json, expect) in [
+        ("not json", "not JSON"),
+        (r#"{"cases":[]}"#, "`cases` must hold"),
+        (
+            r#"{"cases":[{"name":"n","path":"../x.ts","file":"golden/ok.ts","expect":[]}]}"#,
+            "without `..`",
+        ),
+        (
+            r#"{"cases":[{"name":"n","path":"a.ts","file":"../input.ts","expect":[]}]}"#,
+            "missing or outside the pack",
+        ),
+        (
+            r#"{"cases":[{"name":"n","path":"a.ts","file":"golden/ok.ts"}]}"#,
+            "`expect` must be a list",
+        ),
+    ] {
+        let (code, out) = with_golden(json);
+        assert_eq!(code, Some(1), "{json}: {out}");
+        assert!(out.contains(expect), "{json}: {out}");
+    }
+}
