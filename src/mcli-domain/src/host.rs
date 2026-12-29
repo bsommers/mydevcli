@@ -45,10 +45,14 @@ pub struct HostLimits {
     pub workers: usize,
 }
 
+/// Unoptimised evaluators are several times slower, and tests run them on busy
+/// machines, so debug builds get longer.
+const DEADLINE: Duration = Duration::from_millis(if cfg!(debug_assertions) { 250 } else { 50 });
+
 impl Default for HostLimits {
     fn default() -> Self {
         Self {
-            deadline: Duration::from_millis(50),
+            deadline: DEADLINE,
             workers: 32,
         }
     }
